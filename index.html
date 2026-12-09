@@ -10,14 +10,23 @@
 html,body{height:100%;margin:0;font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#14171c;color:#e6e8eb}
 #app{display:flex;height:100%}
 #side{width:360px;min-width:300px;overflow-y:auto;background:#1b1f26;border-right:1px solid #2c323c;padding:12px}
-#mapwrap{flex:1;position:relative;min-width:0}
-#map{position:absolute;inset:0;background:#0d0f12}
+#mapwrap{flex:1;position:relative;min-width:0;display:flex}
+#panes{flex:1;display:flex;flex-wrap:wrap;align-content:stretch;gap:6px;padding:6px;overflow:auto;min-width:0}
+.pane{flex:1 1 460px;display:flex;flex-direction:column;min-height:280px;border:2px solid #2c323c;border-radius:6px;overflow:hidden;background:#0d0f12}
+.pane.active{border-color:#4aa8ff}
+.pane-head{display:flex;align-items:center;gap:8px;padding:3px 8px;background:#1b1f26;font-size:13px;flex:none}
+.pane.active .pane-head{background:#2d4a6b}
+.pane-title{font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pane-map{flex:1;position:relative;min-height:0;background:#0d0f12}
+.pane-close{flex:none}
+#arrowSvg{position:absolute;left:0;top:0;width:100%;height:100%;z-index:900;pointer-events:none}
 .leaflet-image-layer{image-rendering:pixelated;image-rendering:crisp-edges}
 h1{font-size:16px;margin:0 0 8px}
 h2{font-size:13px;margin:14px 0 6px;color:#9aa4b2;font-weight:600}
 input[type=search]{width:100%;padding:8px 10px;border-radius:6px;border:1px solid #39414d;background:#11141a;color:#e6e8eb;font-size:14px}
 button,.btn{cursor:pointer;border:1px solid #39414d;background:#262c36;color:#e6e8eb;border-radius:5px;padding:2px 8px;font-size:12px}
 button:hover{background:#323a47}
+button:disabled{opacity:.45;cursor:default}
 a.lk{color:#6cb6ff;cursor:pointer;text-decoration:none}
 a.lk:hover{text-decoration:underline}
 details{margin:2px 0}
@@ -31,17 +40,24 @@ summary{cursor:pointer}
 #maplist .it{display:block;padding:1px 4px;color:#cfd5de;cursor:pointer;border-radius:3px}
 #maplist .it:hover{background:#2a303a}
 #maplist .it.cur{background:#2d4a6b}
+#maplist .it.open{background:#22384f;color:#9fd0ff}
 table.w{border-collapse:collapse;width:100%;font-size:13px;margin:2px 0 6px}
 table.w td{padding:1px 4px;border-bottom:1px solid #2a303a}
 table.w td:last-child{text-align:right;color:#9aa4b2}
 .mk{display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:4px;border:2px solid;font-size:11px;font-weight:700;color:#000;box-shadow:0 0 3px #000}
 .mk.small{width:10px;height:10px;border-radius:50%;border-width:1px;font-size:0}
+.mk.warp-closed{background:#6e6e6e !important;border-color:#222 !important;color:#ddd;border-style:dashed}
 .leaflet-popup-content{max-height:260px;overflow-y:auto;font-size:13px;line-height:1.5;margin:10px 12px}
 .leaflet-popup-content .pl{margin:2px 0}
+.player-dot{width:18px;height:18px;border-radius:50%;background:#ff2222;border:3px solid #fff;box-shadow:0 0 0 2px #ff2222,0 0 10px #000}
+.player-wrap{background:none;border:none}
+#playerPanel{background:#222831;border-radius:5px;padding:8px;margin:8px 0;font-size:13px}
+#playerPanel button{margin:2px 4px 2px 0}
+#playerPos{color:#ffd700;font-weight:600}
 .leaflet-popup-content b{color:#222}
 #coord{position:absolute;left:10px;bottom:10px;z-index:1000;background:rgba(20,23,28,.88);padding:4px 10px;border-radius:5px;font-size:13px;pointer-events:none}
 #help{font-size:12px;color:#9aa4b2;background:#222831;border-radius:5px;padding:6px 8px;margin:8px 0}
-@media (max-width:760px){#app{flex-direction:column}#side{width:100%;height:42%;border-right:0;border-bottom:1px solid #2c323c}}
+@media (max-width:760px){#app{flex-direction:column}#side{width:100%;height:42%;border-right:0;border-bottom:1px solid #2c323c}.pane{flex-basis:100%}}
 </style>
 </head>
 <body>
@@ -53,16 +69,47 @@ table.w td:last-child{text-align:right;color:#9aa4b2}
     <h2>显示的标记</h2>
     <div id="filters"></div>
     <div style="margin-top:4px"><button onclick="setAll(true)">全选</button> <button onclick="setAll(false)">全不选</button></div>
-    <div id="help">坐标 (x,y) = 地图内格子坐标,以地图左上角为 (0,0),x 向右、y 向下。鼠标移到地图上,左下角会显示当前格子坐标。<br>地图四周的蓝色条是<b>相邻地图的出口</b>,点击直接走到对面地图的对应位置。<br>标记弹窗里的“条件/出现旗标”来自脚本分析;名字带 0x4xxx 的旗标是 V5 自定义的,没有官方名称,只能看编号。★ 表示要到某个周目才出现。左侧“按周目显示”可按进度筛选:一周目→通关;二周目→打完九人联盟(米可利);三周目→终焉山顶打败坂木;四周目→打败联盟和希罗娜;五周目→打败望罗。</div>
+    <div id="help">坐标 (x,y) = 地图内格子坐标,以地图左上角为 (0,0),x 向右、y 向下。鼠标移到地图上,左下角会显示当前格子坐标。<br>地图四周的蓝色条是<b>相邻地图的出口</b>,点击直接走到对面地图的对应位置。<br>标记弹窗里的“条件/出现旗标”来自脚本分析;名字带 0x4xxx 的旗标是 V5 自定义的,没有官方名称,只能看编号。★ 表示要到某个周目才出现。左侧“按周目显示”可按进度筛选:一周目→通关;二周目→打完九人联盟(米可利);三周目→终焉山顶打败坂木;四周目→打败联盟和希罗娜;五周目→打败望罗。<br>可以同时打开多张地图并排看:点下面的“再开一张地图”。点哪张面板,左侧的地图列表、搜索和“当前地图”信息就作用到哪张面板(当前面板的边框是蓝色的)。</div>
+    <h2>模拟小人</h2>
+    <div id="playerPanel">
+      <div id="playerPos">小人还没放下</div>
+      <div style="margin-top:4px">
+        <button onclick="playerPlaceCenter()">放到当前地图中间</button>
+        <button id="placeModeBtn" onclick="playerTogglePlace()">点地图放小人:关</button>
+        <button onclick="playerRemove()">拿掉小人</button>
+      </div>
+      <div style="margin-top:4px">
+        <button id="undoBtn" onclick="playerUndo()" disabled>撤销一步</button>
+        <button id="redoBtn" onclick="playerRedo()" disabled>恢复一步</button>
+        <div id="histInfo" class="small" style="margin-top:2px"></div>
+      </div>
+      <div style="margin-top:4px">
+        <label style="cursor:pointer"><input type="checkbox" id="followChk" checked> 移动时地图跟着小人</label><br>
+        <label style="cursor:pointer"><input type="checkbox" id="wallChk" checked> 管墙:有碰撞数据的地图,小人不能穿墙</label>
+        <div id="collisionStatus" class="small" style="margin-top:2px"></div>
+        <label style="cursor:pointer"><input type="checkbox" id="arrowChk" checked> 显示传送门箭头和连线(同地图内的门连线、通往已打开地图的橙色箭头)</label>
+        <div class="small" style="margin-top:2px">传送门标记变成<b>灰色虚线边</b>,表示它通往的地图还没有在任何面板里打开;把那张地图打开后,标记会变回紫色,并画出橙色箭头。</div>
+      </div>
+      <div class="small" style="margin-top:6px">用法:放下小人后,用方向键或 WASD 一格一格走,双击地图任意一格可以把小人直接放到那一格。踩到传送门那一格会自动传送到目的地,走出地图边缘且那一边有相邻地图时会自动走过去。目的地地图已经在另一张面板里打开时,小人会直接出现在那张面板里;没有打开时,小人所在的面板会切到目的地地图。管墙打开时,有碰撞数据的地图小人撞墙会停住;还没有碰撞数据的地图小人还是可以穿墙。落到目的地那一格不会马上再次触发传送,要再走一格才会触发。走错了可以回退:小人每走满 5 步会自动记一个位置点,放到一张地图上或传送到达时也会记一个起始点,只保留最近去过的 3 张地图的记录。点“撤销一步”可以回到上一个记录点(可以跨地图),“恢复一步”再前进回来;快捷键 Ctrl+Z 撤销,Ctrl+Shift+Z 或 Ctrl+Y 恢复。撤销之后只要自己再走一步,恢复就失效了。</div>
+    </div>
+    <div style="margin:8px 0">
+      <button id="addPaneBtn" onclick="addPane()">再开一张地图(并排显示)</button>
+      <div class="small" style="margin-top:2px">新面板打开的是当前面板的地图,之后点左侧地图列表就能给它换图。每张面板顶上有地图名和关闭按钮。</div>
+    </div>
     <h2>当前地图</h2>
     <div id="info"></div>
     <h2>全部地图</h2>
     <div id="maplist"></div>
   </div>
-  <div id="mapwrap"><div id="map"></div><div id="coord">—</div></div>
+  <div id="mapwrap">
+    <div id="panes"></div>
+    <svg id="arrowSvg"><defs><marker id="arrHead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#ffb020"></path></marker></defs></svg>
+    <div id="coord">—</div>
+  </div>
 </div>
 <script src="lib/leaflet.js"></script>
 <script src="data.js"></script>
+<script src="collision.js"></script>
 <script>
 (function(){
 var CATS={
@@ -75,13 +122,118 @@ var PH=0;
 var PHL=['','一周目','二周目起(通关后)','三周目起(二周目联盟九人后)','四周目起(终焉山顶坂木后)','五周目起(联盟+希罗娜后)','全部完成后(望罗后)'];
 var TYPES=['城镇','城市','道路','洞穴/地下','水下','海上道路','室内','秘密基地','无','未知','?'];
 var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
-var cur=null,curH=0,curW=0,imgLayer=null,mk=[],hl=null;
-var map=L.map('map',{crs:L.CRS.Simple,minZoom:-3,maxZoom:4,zoomSnap:0.25,zoomDelta:0.5,attributionControl:false});
-var ll=function(x,y){return [curH-(y*16+8),x*16+8]};
-var connLayer=L.layerGroup().addTo(map);
-function drawConns(m){
-  connLayer.clearLayers();
-  var W=m.w,H=m.h,T=22;
+function nameOf(k){var m=MAPS[k];return m?(m.a+' ('+k+')'):k}
+
+/* ---------- panes ---------- */
+var wrapEl=document.getElementById('mapwrap');
+var panesEl=document.getElementById('panes');
+var svgEl=document.getElementById('arrowSvg');
+var SVGNS='http://www.w3.org/2000/svg';
+var panes=[], activePane=null, playerPane=null, paneSeq=0;
+
+function llFor(p,x,y){return [p.curH-(y*16+8),x*16+8]}
+function paneShowing(k){
+  for(var i=0;i<panes.length;i++) if(panes[i].cur===k) return panes[i];
+  return null;
+}
+function createPane(){
+  var p={id:paneSeq++,cur:null,curW:0,curH:0,imgLayer:null,mk:[],hl:null};
+  var el=document.createElement('div');
+  el.className='pane';
+  el.innerHTML='<div class="pane-head"><span class="pane-title"></span><button class="pane-close" title="关闭这张面板">✕ 关闭</button></div><div class="pane-map"></div>';
+  panesEl.appendChild(el);
+  p.el=el;
+  p.titleEl=el.querySelector('.pane-title');
+  p.mapEl=el.querySelector('.pane-map');
+  if(p.id===0) p.mapEl.id='map';
+  p.map=L.map(p.mapEl,{crs:L.CRS.Simple,minZoom:-3,maxZoom:4,zoomSnap:0.25,zoomDelta:0.5,attributionControl:false});
+  if(p.map.doubleClickZoom) p.map.doubleClickZoom.disable();
+  p.connLayer=L.layerGroup().addTo(p.map);
+  p.warpLineLayer=L.layerGroup().addTo(p.map);
+  panes.push(p);
+  el.addEventListener('mousedown',function(){ setActive(p); });
+  el.querySelector('.pane-close').addEventListener('click',function(ev){ ev.stopPropagation(); closePane(p); });
+  p.map.on('mousemove',function(e){ coordReadout(p,e); });
+  p.map.on('click',function(e){ panePlace(p,e,false); });
+  p.map.on('dblclick',function(e){ panePlace(p,e,true); });
+  p.map.on('move zoom',scheduleArrows);
+  updateCloseButtons();
+  return p;
+}
+function updateCloseButtons(){
+  var dis=panes.length<=1;
+  panes.forEach(function(p){ p.el.querySelector('.pane-close').disabled=dis; });
+}
+function setActive(p){
+  if(!p) return;
+  activePane=p;
+  panes.forEach(function(q){ q.el.classList.toggle('active',q===p); });
+  if(p.cur){
+    renderInfo(p.cur);
+    document.title=MAPS[p.cur].a+' ('+p.cur+') — 究极绿宝石 V5 资源地图';
+  }
+  updateMapListMarks();
+  updateCollisionStatus();
+}
+function closePane(p){
+  if(panes.length<=1) return;
+  var wasPlayer=(p===playerPane), wasActive=(p===activePane);
+  panes.splice(panes.indexOf(p),1);
+  try{ p.map.remove(); }catch(e){}
+  panesEl.removeChild(p.el);
+  if(wasPlayer){
+    playerPane=panes[0];
+    if(player){
+      if(playerPane.cur!==player.k) show(playerPane,player.k);
+      drawPlayer();
+      if(followOn()) playerPane.map.panTo(llFor(playerPane,player.x,player.y),{animate:false});
+    }
+  }
+  if(wasActive||!activePane||panes.indexOf(activePane)<0) setActive(panes[0]);
+  else setActive(activePane);
+  updateCloseButtons();
+  refreshWarpStyles();
+  afterLayoutChange();
+}
+window.addPane=function(k){
+  var p=createPane();
+  var kk=(k&&MAPS[k])?k:((activePane&&activePane.cur)||'0.0');
+  show(p,kk);
+  setActive(p);
+  afterLayoutChange();
+  return p;
+};
+window.__addPane=function(k){ var p=window.addPane(k); return panes.indexOf(p); };
+window.__closePane=function(i){ if(panes[i]) closePane(panes[i]); };
+window.__panes=function(){
+  return panes.map(function(p,i){ return {index:i,k:p.cur,hasPlayer:!!(player&&p===playerPane)}; });
+};
+var layoutTimer=null;
+function afterLayoutChange(){
+  if(layoutTimer) clearTimeout(layoutTimer);
+  layoutTimer=setTimeout(function(){
+    panes.forEach(function(p){ try{ p.map.invalidateSize(); }catch(e){} });
+    drawCrossArrows();
+  },80);
+}
+window.addEventListener('resize',function(){ afterLayoutChange(); });
+
+/* test hooks kept from the single-map version: __v.map / __v.conn() follow the player's pane */
+window.__v={};
+Object.defineProperty(window.__v,'map',{get:function(){ var p=playerPane||activePane||panes[0]; return p?p.map:null; }});
+window.__v.conn=function(){ var p=playerPane||activePane||panes[0]; return p?p.connLayer:null; };
+
+function coordReadout(p,e){
+  if(!p.cur) return;
+  var x=Math.floor(e.latlng.lng/16),y=Math.floor((p.curH-e.latlng.lat)/16),el=document.getElementById('coord');
+  if(x>=0&&y>=0&&x<MAPS[p.cur].w&&y<MAPS[p.cur].h) el.textContent=nameOf(p.cur)+' · 格子坐标 ('+x+','+y+')';
+  else el.textContent=nameOf(p.cur);
+}
+
+/* ---------- connections (blue edge bars) ---------- */
+function drawConns(p,m){
+  p.connLayer.clearLayers();
+  var W=m.w,H=m.h,T=22,curH=p.curH,curW=p.curW;
   (m.cn||[]).forEach(function(c){
     var dir=c[0],off=c[1],dk=c[2],Dm=MAPS[dk]; if(!Dm) return;
     var a,b,bounds,arrow;
@@ -95,7 +247,7 @@ function drawConns(m){
       bounds=(dir==='左')?[[lat0,-T],[lat1,0]]:[[lat0,curW],[lat1,curW+T]];
       arrow=(dir==='左')?'◀':'▶';
     } else return;
-    var r=L.rectangle(bounds,{color:'#4aa8ff',weight:1,fillColor:'#4aa8ff',fillOpacity:0.35}).addTo(connLayer);
+    var r=L.rectangle(bounds,{color:'#4aa8ff',weight:1,fillColor:'#4aa8ff',fillOpacity:0.35}).addTo(p.connLayer);
     r.bindTooltip(arrow+' '+nameOf(dk)+'(点击前往)',{sticky:true});
     r.on('click',function(e){
       var dx,dy;
@@ -104,13 +256,12 @@ function drawConns(m){
       } else {
         var ty=Math.floor((curH-e.latlng.lat)/16); dy=Math.min(Dm.h-1,Math.max(0,ty-off)); dx=(dir==='左')?Dm.w-1:0;
       }
-      go(dk,dx,dy);
+      navigate(p,dk,dx,dy);
     });
     var cc=[(bounds[0][0]+bounds[1][0])/2,(bounds[0][1]+bounds[1][1])/2];
-    L.marker(cc,{interactive:false,icon:L.divIcon({className:'',html:'<div style="color:#fff;font-weight:700;text-shadow:0 0 3px #000;font-size:13px;white-space:nowrap;transform:translate(-50%,-50%)">'+arrow+'</div>',iconSize:[0,0]})}).addTo(connLayer);
+    L.marker(cc,{interactive:false,icon:L.divIcon({className:'',html:'<div style="color:#fff;font-weight:700;text-shadow:0 0 3px #000;font-size:13px;white-space:nowrap;transform:translate(-50%,-50%)">'+arrow+'</div>',iconSize:[0,0]})}).addTo(p.connLayer);
   });
 }
-window.__v={map:map,conn:function(){return connLayer}};
 
 /* ---------- filters ---------- */
 var fh='';
@@ -128,64 +279,66 @@ window.setAll=function(v){
   document.querySelectorAll('#filters input[data-c]').forEach(function(i){i.checked=!!v});
   applyFilter();
 };
-function applyFilter(){
-  mk.forEach(function(o){
-    var vis=o.cats.some(function(c){return ON[c]})&&(!PH||o.rng.some(function(g){return g[0]<=PH&&PH<=g[1]}));
-    var has=map.hasLayer(o.m);
-    if(vis&&!has) o.m.addTo(map); else if(!vis&&has) map.removeLayer(o.m);
+function markerVisible(o){
+  return o.cats.some(function(c){return ON[c]})&&(!PH||o.rng.some(function(g){return g[0]<=PH&&PH<=g[1]}));
+}
+function applyFilterPane(p){
+  p.mk.forEach(function(o){
+    var vis=markerVisible(o);
+    var has=p.map.hasLayer(o.m);
+    if(vis&&!has) o.m.addTo(p.map); else if(!vis&&has) p.map.removeLayer(o.m);
   });
+}
+function applyFilter(){
+  panes.forEach(applyFilterPane);
+  scheduleArrows();
 }
 
 /* ---------- map display ---------- */
-function icon(prim){
+function icon(prim,closed){
   var c=CATS[prim]||CATS.npc, small=(prim==='npc'||prim==='low'||prim==='sign');
-  return L.divIcon({className:'',html:'<div class="mk'+(small?' small':'')+'" style="background:'+c[1]+';border-color:#000a">'+c[2]+'</div>',
+  var extra=(prim==='warp'&&closed)?' warp-closed':'';
+  return L.divIcon({className:'',html:'<div class="mk'+(small?' small':'')+extra+'" style="background:'+c[1]+';border-color:#000a">'+c[2]+'</div>',
     iconSize:small?[10,10]:[20,20],iconAnchor:small?[5,5]:[10,10],popupAnchor:[0,-10]});
 }
-function nameOf(k){var m=MAPS[k];return m?(m.a+' ('+k+')'):k}
-window.go=function(k,x,y){
-  if(!MAPS[k]) return;
-  if(k!==cur) show(k);
-  if(x!=null&&y!=null&&x!=='null'){
-    x=+x;y=+y;
-    map.setView(ll(x,y),Math.max(map.getZoom(),1),{animate:false});
-    if(hl) map.removeLayer(hl);
-    hl=L.circleMarker(ll(x,y),{radius:18,color:'#fff',weight:3,fillOpacity:0,interactive:false}).addTo(map);
-    setTimeout(function(){if(hl){map.removeLayer(hl);hl=null}},4000);
-    history.replaceState(null,'','#'+k+'@'+x+','+y);
-  } else history.replaceState(null,'','#'+k);
-};
-function show(k){
-  var m=MAPS[k]; cur=k; curW=m.w*16; curH=m.h*16;
-  if(imgLayer) map.removeLayer(imgLayer);
-  mk.forEach(function(o){map.removeLayer(o.m)}); mk=[];
-  if(hl){map.removeLayer(hl);hl=null}
-  var b=[[0,0],[curH,curW]];
-  imgLayer=L.imageOverlay('maps/'+k.replace('.','_')+'.png',b,{interactive:false}).addTo(map);
-  map.setMaxBounds([[-curH*0.5-40,-curW*0.5-40],[curH*1.5+40,curW*1.5+40]]);
-  map.invalidateSize();
-  map.fitBounds(b,{animate:false,padding:[8,8],maxZoom:2});
+function show(p,k){
+  var m=MAPS[k]; p.cur=k; p.curW=m.w*16; p.curH=m.h*16;
+  if(p.imgLayer) p.map.removeLayer(p.imgLayer);
+  p.mk.forEach(function(o){ p.map.removeLayer(o.m); }); p.mk=[];
+  if(p.hl){ p.map.removeLayer(p.hl); p.hl=null; }
+  var b=[[0,0],[p.curH,p.curW]];
+  p.imgLayer=L.imageOverlay('maps/'+k.replace('.','_')+'.png',b,{interactive:false}).addTo(p.map);
+  p.map.setMaxBounds([[-p.curH*0.5-40,-p.curW*0.5-40],[p.curH*1.5+40,p.curW*1.5+40]]);
+  p.map.invalidateSize();
+  p.map.fitBounds(b,{animate:false,padding:[8,8],maxZoom:2});
   m.m.forEach(function(r){
     var x=r[0],y=r[1],prim=r[2],cats=r[3],lines=r[4],pst=r[5],gos=r[6]||[],rg=r[7]||[[1,6]];
     var html='<b>'+esc(cats.map(function(c){return CATS[c][0]}).join(' / '))+'</b> <span class="small">('+x+','+y+')</span>'+
       (pst>=2?'<div class="pl" style="color:#b35900"><b>★ '+esc(PHL[pst])+'才出现</b></div>':'')+
       lines.map(function(l){return '<div class="pl">'+esc(l)+'</div>'}).join('')+
       gos.map(function(g){return '<div class="pl"><button onclick="go(\''+g[1]+'\','+g[2]+','+g[3]+')">前往 '+esc(g[0])+(g[2]!=null?' ('+g[2]+','+g[3]+')':'')+'</button></div>'}).join('');
-    var mm=L.marker(ll(x,y),{icon:icon(prim)}).bindPopup(html,{maxWidth:360});
-    mk.push({m:mm,cats:cats,rng:rg.length?rg:[[1,6]]});
+    var mm=L.marker(llFor(p,x,y),{icon:icon(prim)}).bindPopup(html,{maxWidth:360});
+    p.mk.push({m:mm,cats:cats,rng:rg.length?rg:[[1,6]]});
   });
   m.wp.forEach(function(w){
     var x=w[0],y=w[1],dk=w[2],dx=w[3],dy=w[4];
     var html='<b>传送门</b> <span class="small">('+x+','+y+')</span><div class="pl">→ '+esc(nameOf(dk))+(dx!=null?' 的 ('+dx+','+dy+')':'')+
       '</div>'+(w[6]?'<div class="pl" style="color:#b35900">★ 出入口要满足条件才开启:'+esc(w[6])+'</div>':'')+'<div class="pl"><button onclick="go(\''+dk+'\','+dx+','+dy+')">前往</button></div>';
-    var mm=L.marker(ll(x,y),{icon:icon('warp')}).bindPopup(html);
-    mk.push({m:mm,cats:['warp'],rng:(w[5]&&w[5].length)?w[5]:[[1,6]]});
+    var mm=L.marker(llFor(p,x,y),{icon:icon('warp',warpIsClosed(p,dk,dx,dy))}).bindPopup(html);
+    p.mk.push({m:mm,cats:['warp'],rng:(w[5]&&w[5].length)?w[5]:[[1,6]],warp:{x:x,y:y,dk:dk,dx:dx,dy:dy,rng:(w[5]&&w[5].length)?w[5]:[[1,6]]}});
   });
-  drawConns(m);
-  applyFilter();
-  renderInfo(k);
-  document.querySelectorAll('#maplist .it').forEach(function(a){a.classList.toggle('cur',a.getAttribute('data-k')===k)});
-  document.title=m.a+' ('+k+') — 究极绿宝石 V5 资源地图';
+  p.titleEl.textContent=nameOf(k);
+  drawConns(p,m);
+  drawWarpLines(p);
+  if(p===playerPane) drawPlayer();
+  applyFilterPane(p);
+  refreshWarpStyles();
+  scheduleArrows();
+  if(p===activePane){
+    renderInfo(k);
+    document.title=m.a+' ('+k+') — 究极绿宝石 V5 资源地图';
+  }
+  updateMapListMarks();
 }
 function renderInfo(k){
   var m=MAPS[k],h='<div><b>'+esc(m.a)+'</b> <span class="small">'+k+' · '+esc(m.t)+' · '+m.w+'×'+m.h+' 格</span></div>';
@@ -206,13 +359,36 @@ function renderInfo(k){
   }
   document.getElementById('info').innerHTML=h;
 }
+function updateMapListMarks(){
+  document.querySelectorAll('#maplist .it').forEach(function(a){
+    var k=a.getAttribute('data-k');
+    a.classList.toggle('cur',!!(activePane&&k===activePane.cur));
+    a.classList.toggle('open',!!(k&&paneShowing(k)&&!(activePane&&k===activePane.cur)));
+  });
+}
 
-/* ---------- coordinate readout ---------- */
-map.on('mousemove',function(e){
-  var x=Math.floor(e.latlng.lng/16),y=Math.floor((curH-e.latlng.lat)/16),el=document.getElementById('coord');
-  if(cur&&x>=0&&y>=0&&x<MAPS[cur].w&&y<MAPS[cur].h) el.textContent=nameOf(cur)+' · 格子坐标 ('+x+','+y+')';
-  else el.textContent=cur?nameOf(cur):'—';
-});
+/* ---------- navigation (shared by list, search, popups, edge bars) ---------- */
+function highlightAt(p,x,y){
+  if(p.hl){ p.map.removeLayer(p.hl); p.hl=null; }
+  p.hl=L.circleMarker(llFor(p,x,y),{radius:18,color:'#fff',weight:3,fillOpacity:0,interactive:false}).addTo(p.map);
+  setTimeout(function(){ if(p.hl){ p.map.removeLayer(p.hl); p.hl=null; } },4000);
+}
+function navigate(fromPane,k,x,y){
+  if(!MAPS[k]) return;
+  var target=paneShowing(k);
+  if(!target){
+    target=fromPane||activePane||panes[0];
+    if(target.cur!==k) show(target,k);
+  }
+  setActive(target);
+  if(x!=null&&y!=null&&x!=='null'){
+    x=+x; y=+y;
+    target.map.setView(llFor(target,x,y),Math.max(target.map.getZoom(),1),{animate:false});
+    highlightAt(target,x,y);
+    history.replaceState(null,'','#'+k+'@'+x+','+y);
+  } else history.replaceState(null,'','#'+k);
+}
+window.go=function(k,x,y){ navigate(activePane,k,x,y); };
 
 /* ---------- map list ---------- */
 (function(){
@@ -273,12 +449,419 @@ document.getElementById('q').addEventListener('input',function(e){
   var v=e.target.value; clearTimeout(qt); qt=setTimeout(function(){search(v)},150);
 });
 
+/* ---------- warp arrows & lines ---------- */
+function arrowsOn(){
+  var chk=document.getElementById('arrowChk');
+  return !chk||chk.checked;
+}
+function warpIsClosed(p,dk,dx,dy){
+  /* a warp whose destination map is not open in any pane (and is not this same map) */
+  if(!arrowsOn()) return false;
+  if(dk==null||dk===p.cur||dx==null||dy==null) return false;
+  return !paneShowing(dk);
+}
+function refreshWarpStyles(){
+  panes.forEach(function(p){
+    p.mk.forEach(function(o){
+      if(o.warp) o.m.setIcon(icon('warp',warpIsClosed(p,o.warp.dk,o.warp.dx,o.warp.dy)));
+    });
+  });
+}
+function drawWarpLines(p){
+  p.warpLineLayer.clearLayers();
+  if(!arrowsOn()) return;
+  if(!p.cur) return;
+  var m=MAPS[p.cur]; if(!m||!m.wp) return;
+  m.wp.forEach(function(w){
+    if(w[2]!==p.cur) return; /* same-map warps get a line */
+    if(w[3]==null||w[4]==null) return;
+    L.polyline([llFor(p,w[0],w[1]),llFor(p,w[3],w[4])],{color:'#e07bff',weight:2,opacity:0.75,dashArray:'4 4',interactive:false}).addTo(p.warpLineLayer);
+    L.circleMarker(llFor(p,w[3],w[4]),{radius:5,color:'#e07bff',weight:2,fillColor:'#e07bff',fillOpacity:0.5,interactive:false}).addTo(p.warpLineLayer);
+  });
+}
+function warpFilterVisible(w){
+  if(!ON.warp) return false;
+  var rng=(w[5]&&w[5].length)?w[5]:[[1,6]];
+  if(!PH) return true;
+  return rng.some(function(g){return g[0]<=PH&&PH<=g[1]});
+}
+function tilePoint(p,x,y,wr){
+  var pt=p.map.latLngToContainerPoint(L.latLng(p.curH-(y*16+8),x*16+8));
+  var r=p.mapEl.getBoundingClientRect();
+  return {x:r.left-wr.left+pt.x, y:r.top-wr.top+pt.y};
+}
+function drawCrossArrows(){
+  try{
+    var olds=svgEl.querySelectorAll('.xarrow');
+    for(var i=0;i<olds.length;i++) olds[i].parentNode.removeChild(olds[i]);
+    if(!arrowsOn()) return;
+    var wr=wrapEl.getBoundingClientRect();
+    panes.forEach(function(p){
+      var m=MAPS[p.cur]; if(!m||!m.wp) return;
+      m.wp.forEach(function(w){
+        var dk=w[2],dx=w[3],dy=w[4];
+        if(dx==null||dy==null||dk===p.cur) return;
+        var q=paneShowing(dk);
+        if(!q||q===p) return;
+        if(!warpFilterVisible(w)) return;
+        var a=tilePoint(p,w[0],w[1],wr), b=tilePoint(q,dx,dy,wr);
+        var vx=b.x-a.x, vy=b.y-a.y, len=Math.sqrt(vx*vx+vy*vy);
+        if(len>16){ b={x:b.x-vx/len*11, y:b.y-vy/len*11}; }
+        var line=document.createElementNS(SVGNS,'line');
+        line.setAttribute('x1',a.x.toFixed(1)); line.setAttribute('y1',a.y.toFixed(1));
+        line.setAttribute('x2',b.x.toFixed(1)); line.setAttribute('y2',b.y.toFixed(1));
+        line.setAttribute('class','xarrow');
+        line.setAttribute('data-from',p.cur); line.setAttribute('data-to',dk);
+        line.setAttribute('stroke','#ffb020'); line.setAttribute('stroke-width','2.5');
+        line.setAttribute('stroke-opacity','0.9'); line.setAttribute('marker-end','url(#arrHead)');
+        svgEl.appendChild(line);
+      });
+    });
+  }catch(e){ /* overlay is decorative; never let it break the page */ }
+}
+var arrowRaf=false;
+function scheduleArrows(){
+  if(arrowRaf) return;
+  arrowRaf=true;
+  var cb=function(){ arrowRaf=false; drawCrossArrows(); };
+  if(window.requestAnimationFrame) window.requestAnimationFrame(cb); else setTimeout(cb,30);
+}
+document.getElementById('arrowChk').addEventListener('change',function(){
+  panes.forEach(drawWarpLines);
+  refreshWarpStyles();
+  drawCrossArrows();
+});
+
+/* ---------- simulated player ---------- */
+var player=null; /* {k,x,y} */
+var playerMarker=null;
+var placeMode=false;
+var suppressWarp=null; /* "k,x,y" landing tile that must not re-trigger immediately */
+
+/* ---------- move history (undo / redo) ----------
+   A checkpoint is recorded every 5 successful steps, plus one starting
+   checkpoint whenever the player is placed on a map or arrives on one by
+   warp / edge crossing. Only the 3 most recently visited maps keep their
+   checkpoints; recording a checkpoint on a 4th map discards the oldest
+   map's checkpoints entirely. Undo/redo walk a cursor through the global
+   checkpoint sequence, so they can cross maps. Taking a fresh step (or
+   being placed again) truncates everything after the cursor, which is
+   what clears the redo chain. */
+var histSeq=[];       /* all checkpoints, oldest first: {k,x,y} */
+var histCurrent=null; /* the checkpoint the player last reached / recorded */
+var histMapOrder=[];  /* maps that still have checkpoints, most recently visited first (max 3) */
+var stepCounter=0;    /* successful steps since the last checkpoint */
+function histIndex(){ return histCurrent?histSeq.indexOf(histCurrent):-1; }
+function histCleanupMapOrder(){
+  histMapOrder=histMapOrder.filter(function(k){
+    return histSeq.some(function(cp){return cp.k===k});
+  });
+}
+function histTruncateRedo(){
+  var i=histIndex();
+  histSeq.length=(i>=0)?i+1:0;
+  histCleanupMapOrder();
+}
+function histTouchMap(k){
+  var i=histMapOrder.indexOf(k);
+  if(i>=0) histMapOrder.splice(i,1);
+  histMapOrder.unshift(k);
+  while(histMapOrder.length>3){
+    var old=histMapOrder.pop();
+    histSeq=histSeq.filter(function(cp){return cp.k!==old});
+  }
+  if(histCurrent&&histSeq.indexOf(histCurrent)<0)
+    histCurrent=histSeq.length?histSeq[histSeq.length-1]:null;
+}
+function histRecord(k,x,y){
+  /* starting checkpoint: the player was placed on, or arrived on, map k */
+  histTruncateRedo();
+  var cp={k:k,x:x,y:y};
+  histSeq.push(cp);
+  histCurrent=cp;
+  histTouchMap(k);
+  stepCounter=0;
+}
+function histOnStep(){
+  /* one successful in-map step: kills the redo chain and counts towards the next checkpoint */
+  histTruncateRedo();
+  stepCounter++;
+  if(stepCounter>=5){
+    var cp={k:player.k,x:player.x,y:player.y};
+    histSeq.push(cp);
+    histCurrent=cp;
+    histTouchMap(player.k);
+    stepCounter=0;
+  }
+}
+function jumpToCheckpoint(cp){
+  /* undo/redo travel: same pane routing as a warp arrival, but records nothing */
+  suppressWarp=cp.k+','+cp.x+','+cp.y;
+  var target=(playerPane&&playerPane.cur===cp.k)?playerPane:paneShowing(cp.k);
+  player={k:cp.k,x:cp.x,y:cp.y};
+  if(target) playerPane=target;
+  if(playerPane.cur!==cp.k) show(playerPane,cp.k);
+  drawPlayer();
+  setActive(playerPane);
+  if(followOn()) playerPane.map.panTo(llFor(playerPane,cp.x,cp.y),{animate:false});
+  updatePlayerPos();
+  history.replaceState(null,'','#'+cp.k+'@'+cp.x+','+cp.y);
+  stepCounter=0;
+}
+window.playerUndo=function(){
+  var i=histIndex();
+  if(!player||i<=0) return;
+  histCurrent=histSeq[i-1];
+  jumpToCheckpoint(histCurrent);
+  updateHistoryUI();
+};
+window.playerRedo=function(){
+  var i=histIndex();
+  if(!player||i<0||i>=histSeq.length-1) return;
+  histCurrent=histSeq[i+1];
+  jumpToCheckpoint(histCurrent);
+  updateHistoryUI();
+};
+window.__undo=window.playerUndo;
+window.__redo=window.playerRedo;
+window.__history=function(){
+  var points={};
+  histSeq.forEach(function(cp){ (points[cp.k]=points[cp.k]||[]).push([cp.x,cp.y]); });
+  var i=histIndex();
+  return {
+    maps:histMapOrder.slice(),
+    points:points,
+    index:i,
+    current:histCurrent?{k:histCurrent.k,x:histCurrent.x,y:histCurrent.y}:null,
+    canUndo:i>0,
+    canRedo:i>=0&&i<histSeq.length-1,
+    stepsSinceCheckpoint:stepCounter
+  };
+};
+function updateHistoryUI(){
+  var ub=document.getElementById('undoBtn'), rb=document.getElementById('redoBtn'), el=document.getElementById('histInfo');
+  if(!ub||!rb||!el) return;
+  var i=histIndex();
+  ub.disabled=!(player&&i>0);
+  rb.disabled=!(player&&i>=0&&i<histSeq.length-1);
+  if(!player){ el.textContent=''; return; }
+  var mine=histSeq.filter(function(cp){return cp.k===player.k});
+  var pos=histCurrent?mine.indexOf(histCurrent):-1;
+  el.textContent='回退记录:当前地图共 '+mine.length+' 个记录点'+
+    (pos>=0?(',现在停在第 '+(pos+1)+' 个'):'')+
+    '。每走满 5 步记一个,只保留最近去过的 3 张地图。';
+}
+function followOn(){
+  var c=document.getElementById('followChk');
+  return !c||c.checked;
+}
+window.playerTogglePlace=function(){
+  placeMode=!placeMode;
+  document.getElementById('placeModeBtn').textContent='点地图放小人:'+(placeMode?'开':'关');
+};
+window.playerPlaceCenter=function(){
+  var p=activePane; if(!p||!p.cur) return;
+  var m=MAPS[p.cur];
+  setPlayerAt(p,p.cur,Math.floor(m.w/2),Math.floor(m.h/2));
+};
+window.__player=function(){return player};
+window.__setPlayer=function(k,x,y){
+  suppressWarp=k+','+x+','+y;
+  var host=paneShowing(k)||activePane||panes[0];
+  setPlayerAt(host,k,x,y);
+};
+window.playerRemove=function(){
+  player=null; playerPane=null; suppressWarp=null;
+  histSeq=[]; histCurrent=null; histMapOrder=[]; stepCounter=0;
+  drawPlayer(); updatePlayerPos();
+};
+function updatePlayerPos(){
+  var el=document.getElementById('playerPos');
+  if(!el) return;
+  el.textContent=player?('小人在 '+nameOf(player.k)+' 的 ('+player.x+','+player.y+')'):'小人还没放下';
+  updateCollisionStatus();
+  updateHistoryUI();
+}
+function setPlayerAt(host,k,x,y){
+  player={k:k,x:x,y:y};
+  playerPane=host;
+  if(host.cur!==k) show(host,k);
+  histRecord(k,x,y);
+  drawPlayer();
+  setActive(host);
+  if(followOn()) host.map.panTo(llFor(host,x,y),{animate:false});
+  updatePlayerPos();
+  history.replaceState(null,'','#'+k+'@'+x+','+y);
+}
+function arrivePlayer(dk,dx,dy){
+  /* warp / edge arrival: if the destination map is already open in another
+     pane, the player appears in that pane and it becomes the active pane;
+     otherwise the player's own pane switches to the destination map. */
+  suppressWarp=dk+','+dx+','+dy;
+  var target=paneShowing(dk);
+  player={k:dk,x:dx,y:dy};
+  if(target) playerPane=target;
+  if(playerPane.cur!==dk) show(playerPane,dk);
+  histRecord(dk,dx,dy);
+  drawPlayer();
+  setActive(playerPane);
+  if(followOn()) playerPane.map.panTo(llFor(playerPane,dx,dy),{animate:false});
+  updatePlayerPos();
+  history.replaceState(null,'','#'+dk+'@'+dx+','+dy);
+}
+function drawPlayer(){
+  if(playerMarker){ playerMarker.remove(); playerMarker=null; }
+  if(!player||!playerPane||playerPane.cur!==player.k){ updatePlayerPos(); return; }
+  playerMarker=L.marker(llFor(playerPane,player.x,player.y),{interactive:false,zIndexOffset:1000,
+    icon:L.divIcon({className:'player-wrap',html:'<div class="player-dot"></div>',iconSize:[18,18],iconAnchor:[9,9]})}).addTo(playerPane.map);
+  updatePlayerPos();
+}
+function panePlace(p,e,isDbl){
+  if(!p.cur) return;
+  if(!isDbl&&!placeMode) return;
+  var x=Math.floor(e.latlng.lng/16), y=Math.floor((p.curH-e.latlng.lat)/16);
+  var m=MAPS[p.cur];
+  if(x<0||y<0||x>=m.w||y>=m.h) return;
+  suppressWarp=p.cur+','+x+','+y;
+  setPlayerAt(p,p.cur,x,y);
+}
+
+/* ---------- wall collision ---------- */
+var collisionCache={};
+function collisionBits(k){
+  if(k in collisionCache) return collisionCache[k];
+  var out=null;
+  try{
+    var c=(typeof COLLISION!=='undefined'&&COLLISION)?COLLISION[k]:null;
+    if(c&&c.data){
+      var bin=atob(c.data), arr=new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+      out={w:c.w,h:c.h,bytes:arr};
+    }
+  }catch(e){ out=null; }
+  collisionCache[k]=out;
+  return out;
+}
+window.__setCollision=function(k,w,h,data){ COLLISION[k]={w:w,h:h,data:data}; delete collisionCache[k]; updateCollisionStatus(); };
+function hasCollision(k){ return !!collisionBits(k); }
+function isBlocked(k,x,y){
+  var c=collisionBits(k); if(!c) return false;
+  if(x<0||y<0||x>=c.w||y>=c.h) return true;
+  if(findWarp(k,x,y)) return false; /* doors / stairs / holes must stay steppable even if their tile is marked solid */
+  var idx=y*c.w+x, byte=c.bytes[idx>>3];
+  if(byte==null) return false;
+  return ((byte>>(idx&7))&1)===1;
+}
+function updateCollisionStatus(){
+  var el=document.getElementById('collisionStatus'); if(!el) return;
+  var k=player?player.k:(activePane?activePane.cur:null);
+  if(!k){ el.textContent=''; return; }
+  el.textContent=hasCollision(k)?'当前地图:已有碰撞数据,管墙生效。':'当前地图:还没有碰撞数据,小人暂时可以穿墙。';
+}
+function findWarp(k,x,y){
+  var m=MAPS[k]; if(!m||!m.wp) return null;
+  for(var i=0;i<m.wp.length;i++){ if(m.wp[i][0]===x&&m.wp[i][1]===y) return m.wp[i]; }
+  return null;
+}
+function tryWarp(){
+  if(!player) return false;
+  var key=player.k+','+player.x+','+player.y;
+  if(suppressWarp===key) return false;
+  var w=findWarp(player.k,player.x,player.y);
+  if(!w) return false;
+  var dk=w[2],dx=w[3],dy=w[4];
+  if(dx==null||dy==null||!MAPS[dk]) return false;
+  arrivePlayer(dk,dx,dy);
+  return true;
+}
+function tryLeave(nx,ny){
+  /* player wants to step out of bounds to (nx,ny). Return true if a connection took them over. */
+  var m=MAPS[player.k]; if(!m||!m.cn) return false;
+  var dir=null;
+  if(ny<0) dir='上'; else if(ny>=m.h) dir='下'; else if(nx<0) dir='左'; else if(nx>=m.w) dir='右'; else return false;
+  for(var i=0;i<m.cn.length;i++){
+    var c=m.cn[i]; if(c[0]!==dir) continue;
+    var off=c[1],dk=c[2],Dm=MAPS[dk]; if(!Dm) continue;
+    var dx,dy;
+    if(dir==='上'||dir==='下'){
+      dx=player.x-off; if(dx<0||dx>=Dm.w) continue;
+      dy=(dir==='上')?Dm.h-1:0;
+    } else {
+      dy=player.y-off; if(dy<0||dy>=Dm.h) continue;
+      dx=(dir==='左')?Dm.w-1:0;
+    }
+    arrivePlayer(dk,dx,dy);
+    return true;
+  }
+  return false;
+}
+function movePlayer(dx,dy){
+  if(!player||!playerPane||player.k!==playerPane.cur) return;
+  suppressWarp=null; /* any deliberate step clears the landing suppression; tryWarp below re-checks the new tile */
+  var nx=player.x+dx, ny=player.y+dy;
+  var m=MAPS[player.k];
+  if(nx<0||ny<0||nx>=m.w||ny>=m.h){
+    tryLeave(nx,ny);
+    return;
+  }
+  var wallOn=!document.getElementById('wallChk')||document.getElementById('wallChk').checked;
+  if(wallOn&&isBlocked(player.k,nx,ny)){
+    var el2=document.getElementById('playerPos');
+    if(el2) el2.textContent='小人在 '+nameOf(player.k)+' 的 ('+player.x+','+player.y+') · 前面过不去,停住了';
+    return;
+  }
+  player.x=nx; player.y=ny;
+  histOnStep();
+  drawPlayer();
+  if(followOn()) playerPane.map.panTo(llFor(playerPane,nx,ny),{animate:false});
+  history.replaceState(null,'','#'+player.k+'@'+nx+','+ny);
+  tryWarp();
+}
+document.addEventListener('keydown',function(e){
+  var t=e.target;
+  if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT')) return;
+  if((e.ctrlKey||e.metaKey)&&!e.altKey){
+    var lk=(e.key||'').toLowerCase();
+    if(lk==='z'||lk==='y'){
+      if(!player) return;
+      e.preventDefault();
+      if(lk==='y'||e.shiftKey) window.playerRedo(); else window.playerUndo();
+      return;
+    }
+  }
+  if(!player) return;
+  var k=e.key;
+  var dx=0,dy=0;
+  if(k==='ArrowUp'||k==='w'||k==='W') dy=-1;
+  else if(k==='ArrowDown'||k==='s'||k==='S') dy=1;
+  else if(k==='ArrowLeft'||k==='a'||k==='A') dx=-1;
+  else if(k==='ArrowRight'||k==='d'||k==='D') dx=1;
+  else return;
+  e.preventDefault();
+  movePlayer(dx,dy);
+});
+
 /* ---------- start ---------- */
+var p0=createPane();
+activePane=p0;
 var hh=(location.hash||'').replace('#',''),mt=/^(\d+\.\d+)(?:@(\d+),(\d+))?$/.exec(hh);
-if(mt&&MAPS[mt[1]]) go(mt[1],mt[2],mt[3]); else go('0.0');
+if(mt&&MAPS[mt[1]]){
+  show(p0,mt[1]);
+  if(mt[2]!=null) navigate(p0,mt[1],mt[2],mt[3]);
+  else history.replaceState(null,'','#'+mt[1]);
+} else {
+  show(p0,'0.0');
+  history.replaceState(null,'','#0.0');
+}
+setActive(p0);
+afterLayoutChange();
 window.addEventListener('hashchange',function(){
   var m2=/^(\d+\.\d+)(?:@(\d+),(\d+))?$/.exec((location.hash||'').replace('#',''));
-  if(m2&&MAPS[m2[1]]&&(m2[1]!==cur)) go(m2[1],m2[2],m2[3]);
+  if(!m2||!MAPS[m2[1]]) return;
+  var t=paneShowing(m2[1]);
+  if(!t) navigate(panes[0],m2[1],m2[2],m2[3]);
+  else if(m2[2]!=null) navigate(t,m2[1],m2[2],m2[3]);
+  else setActive(t);
 });
 })();
 </script>
