@@ -109,6 +109,7 @@ table.w td:last-child{text-align:right;color:#9aa4b2}
 </div>
 <script src="lib/leaflet.js"></script>
 <script src="data.js"></script>
+<script src="held.js"></script>
 <script src="collision.js"></script>
 <script>
 (function(){
@@ -417,6 +418,31 @@ function entList(arr){
     }).join('');
   }).join('');
 }
+/* ---------- wild held items ---------- */
+var HELD_BY_ITEM={};
+if(window.HELD){Object.keys(HELD).forEach(function(sid){
+  HELD[sid].forEach(function(it,k){ if(it){ (HELD_BY_ITEM[it]=HELD_BY_ITEM[it]||[]).push([+sid,k]); } });
+});}
+function heldOfSpecies(i){
+  var hd=window.HELD&&HELD[i]; if(!hd) return '';
+  var parts=[];
+  if(hd[0]) parts.push('常见 <a class="lk" onclick="doSearch(\''+esc(ITN[hd[0]])+'\')">'+esc(ITN[hd[0]])+'</a>(50%)');
+  if(hd[1]) parts.push('稀有 <a class="lk" onclick="doSearch(\''+esc(ITN[hd[1]])+'\')">'+esc(ITN[hd[1]])+'</a>(5%)');
+  return parts.length? '<div class="ent">野生携带道具: '+parts.join(' · ')+'</div>' : '';
+}
+function heldByItemHtml(i){
+  var hs=HELD_BY_ITEM[i]; if(!hs||!hs.length) return '';
+  var h='<div class="ent"><b>野生精灵携带</b> <span class="small">常见 50% · 稀有 5%</span></div>';
+  hs.slice(0,12).forEach(function(pair){
+    var sid=pair[0], kind=pair[1]===0?'常见携带':'稀有携带';
+    h+='<div class="ent"><a class="lk" onclick="doSearch(\''+esc(SPN[sid])+'\')">'+esc(SPN[sid])+'</a> '+kind+'</div>';
+    var wild=(SPI[sid]||[]).filter(function(e){return e[1]==='wild'});
+    if(wild.length) h+=entList(wild.slice(0,6));
+    else h+='<div class="ent small">没有随机野生出现记录(可能只在定点/剧情出现)</div>';
+  });
+  if(hs.length>12) h+='<div class="ent small">还有 '+(hs.length-12)+' 种精灵也携带这个道具。</div>';
+  return h;
+}
 window.doSearch=function(t){var q=document.getElementById('q');q.value=t;search(t)};
 function search(t){
   t=t.trim().toLowerCase();
@@ -431,14 +457,14 @@ function search(t){
   SPN.forEach(function(nm,i){if(i>0&&nm&&nm.toLowerCase().indexOf(t)>=0&&SPI[i]) hit.push(i)});
   if(hit.length) h+='<h2>精灵 ('+hit.length+')</h2>';
   hit.slice(0,LIM).forEach(function(i){
-    h+='<details'+(hit.length<=3?' open':'')+'><summary>'+esc(SPN[i])+' <span class="small">#'+i+' · '+SPI[i].length+' 处</span></summary>'+entList(SPI[i])+'</details>';
+    h+='<details'+(hit.length<=3?' open':'')+'><summary>'+esc(SPN[i])+' <span class="small">#'+i+' · '+SPI[i].length+' 处</span></summary>'+heldOfSpecies(i)+entList(SPI[i])+'</details>';
   });
   if(hit.length>LIM) h+='<div class="small">还有 '+(hit.length-LIM)+' 个精灵,请输入更完整的名字。</div>';
   var ih=[];
-  ITN.forEach(function(nm,i){if(i>0&&nm&&nm.toLowerCase().indexOf(t)>=0&&ITI[i]) ih.push(i)});
+  ITN.forEach(function(nm,i){if(i>0&&nm&&nm.toLowerCase().indexOf(t)>=0&&(ITI[i]||HELD_BY_ITEM[i])) ih.push(i)});
   if(ih.length) h+='<h2>道具 ('+ih.length+')</h2>';
   ih.slice(0,LIM).forEach(function(i){
-    h+='<details'+(ih.length<=3?' open':'')+'><summary>'+esc(ITN[i])+' <span class="small">#'+i+' · '+ITI[i].length+' 处</span></summary>'+entList(ITI[i])+'</details>';
+    var cnt=(ITI[i]?ITI[i].length:0); h+='<details'+(ih.length<=3?' open':'')+'><summary>'+esc(ITN[i])+' <span class="small">#'+i+(cnt?' · '+cnt+' 处':' · 无地图点位')+'</span></summary>'+(ITI[i]?entList(ITI[i]):'')+heldByItemHtml(i)+'</details>';
   });
   if(ih.length>LIM) h+='<div class="small">还有 '+(ih.length-LIM)+' 个道具,请输入更完整的名字。</div>';
   if(!h) h='<div class="small" style="margin:6px 0">没有匹配的精灵或道具(下方地图列表已按地名过滤)。</div>';
