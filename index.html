@@ -714,6 +714,8 @@ function playerHint(){
   var nd=tileNeed(k,x,y);
   if(nd==='fall') return ' · 这是瀑布,按 E 移动到瀑布的另一头';
   if(nd==='bike') return ' · 这一格要骑自行车才能通过(加速或弹跳)';
+  if(nd==='ice') return ' · 站在冰面上,往一个方向走会一直滑到撞上东西或滑出冰面为止';
+  if(nd==='spin') return ' · 这是箭头格,踩上去会被往箭头指的方向推走';
   if(nd==='surf'||nd==='deep'){
     if(fallDest(k,x,y)) return ' · 正在冲浪,瀑布就在旁边,按 E 攀瀑到另一头';
     return nd==='deep'?' · 深水区,正在冲浪':' · 正在冲浪';
@@ -757,7 +759,7 @@ function arrivePlayer(dk,dx,dy){
   updatePlayerPos();
   history.replaceState(null,'','#'+dk+'@'+dx+','+dy);
 }
-var NEEDCOLORS={surf:'#2b7fff',deep:'#8a5cff',fall:'#19c8e3',bike:'#ff9a1f'};
+var NEEDCOLORS={surf:'#2b7fff',deep:'#8a5cff',fall:'#19c8e3',bike:'#ff9a1f',ice:'#9be7ff',spin:'#c86bff'};
 function drawPlayer(){
   if(playerMarker){ playerMarker.remove(); playerMarker=null; }
   if(!player||!playerPane||playerPane.cur!==player.k){ updatePlayerPos(); return; }
@@ -810,10 +812,28 @@ function terrainAt(k,kind,x,y){
 function tileNeed(k,x,y){
   if(terrainAt(k,'fall',x,y)) return 'fall';
   if(terrainAt(k,'bike',x,y)) return 'bike';
+  if(terrainAt(k,'ice',x,y)) return 'ice';
+  if(spinAt(k,x,y)) return 'spin';
   if(terrainAt(k,'deep',x,y)) return 'deep';
   if(terrainAt(k,'surf',x,y)) return 'surf';
   return null;
 }
+/* spin-arrow tiles (terrain.js window.SPIN): stepping on one forces the
+   player in the arrow direction until a non-arrow tile or an obstacle;
+   chains can turn. Ice (terrain 'ice') keeps the entry direction. */
+var spinCache={};
+function spinAt(k,x,y){
+  if(!(k in spinCache)){
+    var m={};
+    try{
+      var L=(typeof SPIN!=='undefined'&&SPIN)?SPIN[k]:null;
+      if(L) L.forEach(function(e){ m[e[0]+','+e[1]]=e[2]; });
+    }catch(err){}
+    spinCache[k]=m;
+  }
+  return spinCache[k][x+','+y]||null;
+}
+window.__spinAt=spinAt;
 window.__tileNeed=function(k,x,y){ return tileNeed(k,x,y); };
 /* ---------- elevation layers & one-way ledges ----------
    elev.js holds each tile's elevation (0 = transition such as stairs,
@@ -989,63 +1009,95 @@ function tryLeave(nx,ny){
 function movePlayer(dx,dy){
   if(!player||!playerPane||player.k!==playerPane.cur) return;
   suppressWarp=null; /* any deliberate step clears the landing suppression; tryWarp below re-checks the new tile */
-  var nx=player.x+dx, ny=player.y+dy;
   var m=MAPS[player.k];
-  if(nx<0||ny<0||nx>=m.w||ny>=m.h){
-    tryLeave(nx,ny);
-    return;
-  }
   var wallOn=!document.getElementById('wallChk')||document.getElementById('wallChk').checked;
   function blockedMsg(msg){
     var el2=document.getElementById('playerPos');
     if(el2) el2.textContent='小人在 '+nameOf(player.k)+' 的 ('+player.x+','+player.y+') · '+msg;
   }
-  function finishMove(tx,ty){
-    histOnStep();
-    drawPlayer();
-    if(followOn()) playerPane.map.panTo(llFor(playerPane,tx,ty),{animate:false});
-    history.replaceState(null,'','#'+player.k+'@'+tx+','+ty);
-    tryWarp();
+  /* One tile step (or a ledge jump) with all the usual rules.
+     Returns 'moved', 'blocked' (with .why), 'left' (crossed to the
+     neighbouring map) or 'warp' is handled by the caller after landing. */
+  function attemptStep(sx,sy){
+    var nx=player.x+sx, ny=player.y+sy;
+    if(nx<0||ny<0||nx>=m.w||ny>=m.h){
+      return tryLeave(nx,ny)?'left':'blocked';
+    }
+    if(wallOn){
+      var ledge=ledgeAt(player.k,nx,ny);
+      if(ledge){
+        var dirName=sx>0?'E':sx<0?'W':sy>0?'S':'N';
+        if(ledge!==dirName){ attemptStep.why='ledge:'+ledge; return 'blocked'; }
+        var lx=player.x+2*sx, ly=player.y+2*sy;
+        if(lx<0||ly<0||lx>=m.w||ly>=m.h||isBlocked(player.k,lx,ly)){
+          attemptStep.why='wall'; return 'blocked';
+        }
+        player.x=lx; player.y=ly;
+        var le=elevAt(player.k,lx,ly);
+        if(le!=null&&le!==15) player.e=le;
+        return 'moved';
+      }
+      if(isBlocked(player.k,nx,ny)){ attemptStep.why='wall'; return 'blocked'; }
+      var eb=elevAt(player.k,nx,ny);
+      if(eb!=null&&player.e!=null&&eb!==0&&eb!==15&&player.e!==0&&player.e!==15&&eb!==player.e
+         &&!findWarp(player.k,nx,ny)){
+        var needB=tileNeed(player.k,nx,ny), needA=tileNeed(player.k,player.x,player.y);
+        var exempt=(needB==='fall'||needB==='bike'||needB==='ice'||needB==='spin'||needA==='fall'||needA==='bike'||needA==='ice'||needA==='spin'); /* ice fields carry checkerboard elevations (35.82: 1/3 alternating), they must not block sliding */
+        var surfStep=(needB==='surf'||needB==='deep'||needA==='surf'||needA==='deep');
+        if(!exempt&&(!surfStep||Math.abs(player.e-eb)>2)){
+          attemptStep.why='elev'; return 'blocked';
+        }
+      }
+    }
+    player.x=nx; player.y=ny;
+    var ne=elevAt(player.k,nx,ny);
+    if(ne!=null&&ne!==15&&!ledgeAt(player.k,nx,ny)) player.e=ne;
+    return 'moved';
   }
+  var first=attemptStep(dx,dy);
+  if(first==='left') return;
+  if(first==='blocked'){
+    if(attemptStep.why&&attemptStep.why.indexOf('ledge:')===0){
+      blockedMsg('前面是单向的坡,只能往'+({E:'东',W:'西',N:'北',S:'南'})[attemptStep.why.slice(6)]+'跳下去,爬不上去');
+    }else if(attemptStep.why==='elev'){
+      blockedMsg('前面和脚下不在同一层,过不去,停住了');
+    }else{
+      blockedMsg('前面过不去,停住了');
+    }
+    return;
+  }
+  /* Forced movement: ice keeps the current direction, spin-arrow tiles
+     impose their own. Runs until the player stands on a plain tile,
+     is blocked (wall / wrong-way ledge / different layer / map edge
+     with no connection), steps on a warp, leaves the map, or loops.
+     The whole slide counts as the one deliberate step for undo. */
   if(wallOn){
-    var ledge=ledgeAt(player.k,nx,ny);
-    if(ledge){
-      var dirName=dx>0?'E':dx<0?'W':dy>0?'S':'N';
-      if(ledge!==dirName){
-        blockedMsg('前面是单向的坡,只能往'+({E:'东',W:'西',N:'北',S:'南'})[ledge]+'跳下去,爬不上去');
-        return;
+    var seen={}, guard=0;
+    while(guard++<1000){
+      if(findWarp(player.k,player.x,player.y)) break;
+      var spin=spinAt(player.k,player.x,player.y);
+      var fx=dx, fy=dy;
+      if(spin){
+        fx=spin==='E'?1:spin==='W'?-1:0;
+        fy=spin==='S'?1:spin==='N'?-1:0;
+      }else if(!terrainAt(player.k,'ice',player.x,player.y)){
+        break;
       }
-      var lx=player.x+2*dx, ly=player.y+2*dy;
-      if(lx<0||ly<0||lx>=m.w||ly>=m.h||isBlocked(player.k,lx,ly)){
-        blockedMsg('前面过不去,停住了');
-        return;
+      var state=player.k+','+player.x+','+player.y+','+fx+','+fy;
+      if(seen[state]) break;
+      seen[state]=1;
+      var r=attemptStep(fx,fy);
+      if(r!=='moved'){
+        if(r==='left') return;
+        break;
       }
-      player.x=lx; player.y=ly;
-      var le=elevAt(player.k,lx,ly);
-      if(le!=null&&le!==15) player.e=le;
-      finishMove(lx,ly);
-      return;
-    }
-    if(isBlocked(player.k,nx,ny)){ blockedMsg('前面过不去,停住了'); return; }
-    var eb=elevAt(player.k,nx,ny);
-    if(eb!=null&&player.e!=null&&eb!==0&&eb!==15&&player.e!==0&&player.e!==15&&eb!==player.e
-       &&!findWarp(player.k,nx,ny)){
-      var needB=tileNeed(player.k,nx,ny), needA=tileNeed(player.k,player.x,player.y);
-      var exempt=(needB==='fall'||needB==='bike'||needA==='fall'||needA==='bike');
-      var surfStep=(needB==='surf'||needB==='deep'||needA==='surf'||needA==='deep');
-      if(!exempt&&(!surfStep||Math.abs(player.e-eb)>2)){
-        blockedMsg('前面和脚下不在同一层,过不去,停住了');
-        return;
-      }
+      dx=fx; dy=fy;
     }
   }
-  player.x=nx; player.y=ny;
-  var ne=elevAt(player.k,nx,ny);
-  if(ne!=null&&ne!==15&&!ledgeAt(player.k,nx,ny)) player.e=ne;
   histOnStep();
   drawPlayer();
-  if(followOn()) playerPane.map.panTo(llFor(playerPane,nx,ny),{animate:false});
-  history.replaceState(null,'','#'+player.k+'@'+nx+','+ny);
+  if(followOn()) playerPane.map.panTo(llFor(playerPane,player.x,player.y),{animate:false});
+  history.replaceState(null,'','#'+player.k+'@'+player.x+','+player.y);
   tryWarp();
 }
 document.addEventListener('keydown',function(e){
