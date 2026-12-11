@@ -76,6 +76,8 @@ table.w td:last-child{text-align:right;color:#9aa4b2}
       <div style="margin-top:4px">
         <button onclick="playerPlaceCenter()">放到当前地图中间</button>
         <button id="placeModeBtn" onclick="playerTogglePlace()">点地图放小人:关</button>
+        <button id="pathModeBtn" onclick="playerTogglePath()">点地图寻路:关</button>
+        <div id="pathInfo" class="small" style="margin-top:2px"></div>
         <button onclick="playerRemove()">拿掉小人</button>
         <button onclick="playerSkill()">用技能 (E)</button>
       </div>
@@ -91,7 +93,7 @@ table.w td:last-child{text-align:right;color:#9aa4b2}
         <label style="cursor:pointer"><input type="checkbox" id="arrowChk" checked> 显示传送门箭头和连线(同地图内的门连线、通往已打开地图的橙色箭头)</label>
         <div class="small" style="margin-top:2px">传送门标记变成<b>灰色虚线边</b>,表示它通往的地图还没有在任何面板里打开;把那张地图打开后,标记会变回紫色,并画出橙色箭头。</div>
       </div>
-      <div class="small" style="margin-top:6px">用法:放下小人后,用方向键或 WASD 一格一格走,双击地图任意一格可以把小人直接放到那一格。踩到传送门那一格会自动传送到目的地,走出地图边缘且那一边有相邻地图时会自动走过去。目的地地图已经在另一张面板里打开时,小人会直接出现在那张面板里;没有打开时,小人所在的面板会切到目的地地图。管墙打开时,有碰撞数据的地图小人撞墙会停住;还没有碰撞数据的地图小人还是可以穿墙。落到目的地那一格不会马上再次触发传送,要再走一格才会触发。走错了可以回退:小人每走满 5 步会自动记一个位置点,放到一张地图上或传送到达时也会记一个起始点,只保留最近去过的 3 张地图的记录。点“撤销一步”可以回到上一个记录点(可以跨地图),“恢复一步”再前进回来;快捷键 Ctrl+Z 撤销,Ctrl+Shift+Z 或 Ctrl+Y 恢复。撤销之后只要自己再走一步,恢复就失效了。<br>小人站在需要技能才能通过的格子上时,圆圈会换颜色:<b style="color:#2b7fff">蓝色</b>是冲浪的水面,<b style="color:#8a5cff">紫色</b>是可以潜水的深水,<b style="color:#19c8e3">青色</b>是瀑布,<b style="color:#ff9a1f">橙色</b>是要骑自行车(加速冲过去,或弹跳上去)才能通过的格子(泥坡、凹凸坡、会裂开的地板、自行车轨道)。这些格子小人都能直接走上去,就当他带着这些技能。潜水和攀瀑要按键:站在深水格子上按 E(或点上面的“用技能 (E)”按钮)会下潜到同一坐标的水下地图,在水下按 E 浮回水面;站在瀑布格子上、或紧挨瀑布上下两头的水面上按 E,会移动到瀑布的另一头。小人分上下层:桥面和桥下、台地和地面之间不能直接跨过去,要走楼梯、坡道或传送门;单向的坡只能顺着方向跳下去,爬不上去。</div>
+      <div class="small" style="margin-top:6px">用法:放下小人后,用方向键或 WASD 一格一格走,双击地图任意一格可以把小人直接放到那一格。打开“点地图寻路”后,点小人所在地图上的任意一格,小人会自己沿着找到的路走过去(路线会画在地图上),按方向键可以停下。踩到传送门那一格会自动传送到目的地,走出地图边缘且那一边有相邻地图时会自动走过去。目的地地图已经在另一张面板里打开时,小人会直接出现在那张面板里;没有打开时,小人所在的面板会切到目的地地图。管墙打开时,有碰撞数据的地图小人撞墙会停住;还没有碰撞数据的地图小人还是可以穿墙。落到目的地那一格不会马上再次触发传送,要再走一格才会触发。走错了可以回退:小人每走满 5 步会自动记一个位置点,放到一张地图上或传送到达时也会记一个起始点,只保留最近去过的 3 张地图的记录。点“撤销一步”可以回到上一个记录点(可以跨地图),“恢复一步”再前进回来;快捷键 Ctrl+Z 撤销,Ctrl+Shift+Z 或 Ctrl+Y 恢复。撤销之后只要自己再走一步,恢复就失效了。<br>小人站在需要技能才能通过的格子上时,圆圈会换颜色:<b style="color:#2b7fff">蓝色</b>是冲浪的水面,<b style="color:#8a5cff">紫色</b>是可以潜水的深水,<b style="color:#19c8e3">青色</b>是瀑布,<b style="color:#ff9a1f">橙色</b>是要骑自行车(加速冲过去,或弹跳上去)才能通过的格子(泥坡、凹凸坡、会裂开的地板、自行车轨道)。这些格子小人都能直接走上去,就当他带着这些技能。潜水和攀瀑要按键:站在深水格子上按 E(或点上面的“用技能 (E)”按钮)会下潜到同一坐标的水下地图,在水下按 E 浮回水面;站在瀑布格子上、或紧挨瀑布上下两头的水面上按 E,会移动到瀑布的另一头。小人分上下层:桥面和桥下、台地和地面之间不能直接跨过去,要走楼梯、坡道或传送门;单向的坡只能顺着方向跳下去,爬不上去。</div>
     </div>
     <h2>寻路(地图到地图)</h2>
     <div id="routePanel">
@@ -576,6 +578,7 @@ document.getElementById('arrowChk').addEventListener('change',function(){
 var player=null; /* {k,x,y} */
 var playerMarker=null;
 var placeMode=false;
+var pathMode=false;
 var suppressWarp=null; /* "k,x,y" landing tile that must not re-trigger immediately */
 
 /* ---------- move history (undo / redo) ----------
@@ -698,6 +701,14 @@ function followOn(){
 window.playerTogglePlace=function(){
   placeMode=!placeMode;
   document.getElementById('placeModeBtn').textContent='点地图放小人:'+(placeMode?'开':'关');
+  if(placeMode&&pathMode) window.playerTogglePath();
+};
+window.playerTogglePath=function(){
+  pathMode=!pathMode;
+  document.getElementById('pathModeBtn').textContent='点地图寻路:'+(pathMode?'开':'关');
+  if(pathMode&&placeMode) window.playerTogglePlace();
+  if(!pathMode) cancelWalk();
+  if(pathMode) pathInfo(player?'点小人所在地图上的任意一格,小人会自己走过去。':'先把小人放下,再点目标位置寻路。');
 };
 window.playerPlaceCenter=function(){
   var p=activePane; if(!p||!p.cur) return;
@@ -711,6 +722,7 @@ window.__setPlayer=function(k,x,y){
   setPlayerAt(host,k,x,y);
 };
 window.playerRemove=function(){
+  cancelWalk(); clearPath();
   player=null; playerPane=null; suppressWarp=null;
   histSeq=[]; histCurrent=null; histMapOrder=[]; stepCounter=0;
   drawPlayer(); updatePlayerPos();
@@ -744,6 +756,7 @@ function updatePlayerPos(){
   updateHistoryUI();
 }
 function setPlayerAt(host,k,x,y){
+  cancelWalk(); clearPath();
   player={k:k,x:x,y:y,e:inferElev(k,x,y)};
   playerPane=host;
   if(host.cur!==k) show(host,k);
@@ -758,6 +771,7 @@ function arrivePlayer(dk,dx,dy){
   /* warp / edge arrival: if the destination map is already open in another
      pane, the player appears in that pane and it becomes the active pane;
      otherwise the player's own pane switches to the destination map. */
+  cancelWalk(); clearPath();
   suppressWarp=dk+','+dx+','+dy;
   var target=paneShowing(dk);
   player={k:dk,x:dx,y:dy,e:inferElev(dk,dx,dy)};
@@ -772,6 +786,7 @@ function arrivePlayer(dk,dx,dy){
 }
 var NEEDCOLORS={surf:'#2b7fff',deep:'#8a5cff',fall:'#19c8e3',bike:'#ff9a1f',ice:'#9be7ff',spin:'#c86bff'};
 function drawPlayer(){
+  if(pathLine&&(!player||!playerPane||playerPane.cur!==pathMap)) clearPath();
   if(playerMarker){ playerMarker.remove(); playerMarker=null; }
   if(!player||!playerPane||playerPane.cur!==player.k){ updatePlayerPos(); return; }
   var nd=tileNeed(player.k,player.x,player.y);
@@ -782,10 +797,11 @@ function drawPlayer(){
 }
 function panePlace(p,e,isDbl){
   if(!p.cur) return;
-  if(!isDbl&&!placeMode) return;
   var x=Math.floor(e.latlng.lng/16), y=Math.floor((p.curH-e.latlng.lat)/16);
   var m=MAPS[p.cur];
   if(x<0||y<0||x>=m.w||y>=m.h) return;
+  if(!isDbl&&pathMode){ panePathClick(p,x,y); return; }
+  if(!isDbl&&!placeMode) return;
   suppressWarp=p.cur+','+x+','+y;
   setPlayerAt(p,p.cur,x,y);
 }
@@ -1119,13 +1135,14 @@ document.addEventListener('keydown',function(e){
     if(lk==='z'||lk==='y'){
       if(!player) return;
       e.preventDefault();
+      cancelWalk(); clearPath();
       if(lk==='y'||e.shiftKey) window.playerRedo(); else window.playerUndo();
       return;
     }
   }
   if(!player) return;
   var k=e.key;
-  if(k==='e'||k==='E'){ e.preventDefault(); window.playerSkill(); return; }
+  if(k==='e'||k==='E'){ e.preventDefault(); cancelWalk(); clearPath(); window.playerSkill(); return; }
   var dx=0,dy=0;
   if(k==='ArrowUp'||k==='w'||k==='W') dy=-1;
   else if(k==='ArrowDown'||k==='s'||k==='S') dy=1;
@@ -1133,8 +1150,164 @@ document.addEventListener('keydown',function(e){
   else if(k==='ArrowRight'||k==='d'||k==='D') dx=1;
   else return;
   e.preventDefault();
+  cancelWalk(); clearPath();
   movePlayer(dx,dy);
 });
+
+/* ---------- within-map pathfinding ----------
+   Plain BFS over (tile, elevation layer) states. Each BFS step simulates
+   one deliberate move exactly as movePlayer does it (ledge jumps, ice
+   slides, spin-arrow chains), so replaying the direction sequence with
+   movePlayer walks the player along the drawn path. Warp tiles are
+   terminal: a path may end by stepping on one (and teleporting), but
+   never passes through. Stepping out of the map is not part of a
+   within-map path. */
+var pathLine=null, pathTarget=null, pathMap=null;
+var walkTimer=null, walkQueue=null;
+function pathInfo(msg){
+  var el=document.getElementById('pathInfo');
+  if(el) el.textContent=msg;
+}
+function clearPath(){
+  if(pathLine){ pathLine.remove(); pathLine=null; }
+  if(pathTarget){ pathTarget.remove(); pathTarget=null; }
+  pathMap=null;
+}
+function cancelWalk(){
+  if(walkTimer){ clearInterval(walkTimer); walkTimer=null; }
+  walkQueue=null;
+}
+function stepSim(k,x,y,e,dx,dy,wallOn){
+  var m=MAPS[k], tiles=[[x,y]];
+  function attempt(sx,sy){
+    var nx=x+sx, ny=y+sy;
+    if(nx<0||ny<0||nx>=m.w||ny>=m.h) return 'blocked';
+    if(wallOn){
+      var ledge=ledgeAt(k,nx,ny);
+      if(ledge){
+        var dirName=sx>0?'E':sx<0?'W':sy>0?'S':'N';
+        if(ledge!==dirName) return 'blocked';
+        var lx=x+2*sx, ly=y+2*sy;
+        if(lx<0||ly<0||lx>=m.w||ly>=m.h||isBlocked(k,lx,ly)) return 'blocked';
+        tiles.push([nx,ny],[lx,ly]);
+        x=lx; y=ly;
+        var le=elevAt(k,lx,ly);
+        if(le!=null&&le!==15) e=le;
+        return 'moved';
+      }
+      if(isBlocked(k,nx,ny)) return 'blocked';
+      var eb=elevAt(k,nx,ny);
+      if(eb!=null&&e!=null&&eb!==0&&eb!==15&&e!==0&&e!==15&&eb!==e&&!findWarp(k,nx,ny)){
+        var needB=tileNeed(k,nx,ny), needA=tileNeed(k,x,y);
+        var exempt=(needB==='fall'||needB==='bike'||needB==='ice'||needB==='spin'
+                    ||needA==='fall'||needA==='bike'||needA==='ice'||needA==='spin');
+        var surfStep=(needB==='surf'||needB==='deep'||needA==='surf'||needA==='deep');
+        if(!exempt&&(!surfStep||Math.abs(e-eb)>2)) return 'blocked';
+      }
+    }
+    x=nx; y=ny; tiles.push([x,y]);
+    var ne=elevAt(k,nx,ny);
+    if(ne!=null&&ne!==15&&!ledgeAt(k,nx,ny)) e=ne;
+    return 'moved';
+  }
+  if(attempt(dx,dy)!=='moved') return null;
+  if(wallOn){
+    var seen={}, guard=0, cdx=dx, cdy=dy;
+    while(guard++<1000){
+      if(findWarp(k,x,y)) break;
+      var spin=spinAt(k,x,y), fx=cdx, fy=cdy;
+      if(spin){
+        fx=spin==='E'?1:spin==='W'?-1:0;
+        fy=spin==='S'?1:spin==='N'?-1:0;
+      }else if(!terrainAt(k,'ice',x,y)){
+        break;
+      }
+      var state=x+','+y+','+fx+','+fy;
+      if(seen[state]) break;
+      seen[state]=1;
+      if(attempt(fx,fy)!=='moved') break;
+      cdx=fx; cdy=fy;
+    }
+  }
+  return {x:x,y:y,e:e,tiles:tiles,warp:!!findWarp(k,x,y)};
+}
+function findPathInMap(tx,ty){
+  if(!player) return null;
+  var k=player.k, m=MAPS[k];
+  if(tx<0||ty<0||tx>=m.w||ty>=m.h) return null;
+  var wallOn=!document.getElementById('wallChk')||document.getElementById('wallChk').checked;
+  var startKey=player.x+','+player.y+','+player.e;
+  var parent={}, states={}, queue=[startKey], found=null;
+  parent[startKey]=null;
+  states[startKey]={x:player.x,y:player.y,e:player.e,warp:!!findWarp(k,player.x,player.y)};
+  if(player.x===tx&&player.y===ty) found=startKey;
+  var DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+  for(var qi=0;qi<queue.length&&!found;qi++){
+    var cur=states[queue[qi]];
+    if(cur.warp&&queue[qi]!==startKey) continue;
+    for(var di=0;di<4;di++){
+      var r=stepSim(k,cur.x,cur.y,cur.e,DIRS[di][0],DIRS[di][1],wallOn);
+      if(!r) continue;
+      var key=r.x+','+r.y+','+r.e;
+      if(key in parent) continue;
+      parent[key]={prev:queue[qi],dx:DIRS[di][0],dy:DIRS[di][1],tiles:r.tiles,ex:r.x,ey:r.y};
+      states[key]=r;
+      if(r.x===tx&&r.y===ty){ found=key; break; }
+      queue.push(key);
+    }
+  }
+  if(!found) return null;
+  var steps=[], tiles=[], cur2=found;
+  while(parent[cur2]){
+    steps.unshift({dx:parent[cur2].dx,dy:parent[cur2].dy,ex:parent[cur2].ex,ey:parent[cur2].ey});
+    tiles=parent[cur2].tiles.concat(tiles.slice(1));
+    cur2=parent[cur2].prev;
+  }
+  if(!tiles.length) tiles=[[player.x,player.y]];
+  return {steps:steps,tiles:tiles};
+}
+window.__pathTo=function(x,y){ return findPathInMap(x,y); };
+window.__walkActive=function(){ return !!walkTimer; };
+function walkTick(){
+  if(!walkQueue||!walkQueue.length){ cancelWalk(); return; }
+  var s=walkQueue.shift();
+  var beforeK=player?player.k:null;
+  movePlayer(s.dx,s.dy);
+  if(!player){ cancelWalk(); return; }
+  if(player.k!==beforeK){
+    cancelWalk(); clearPath();
+    pathInfo('到了,已经传送到 '+nameOf(player.k)+'。');
+    return;
+  }
+  if(player.x!==s.ex||player.y!==s.ey){
+    cancelWalk();
+    pathInfo('走不动了,停在 ('+player.x+','+player.y+')。');
+    return;
+  }
+  if(!walkQueue.length){
+    cancelWalk();
+    pathInfo('到了 ('+player.x+','+player.y+')。');
+  }
+}
+function panePathClick(p,x,y){
+  if(!player){ pathInfo('先把小人放下,再点目标位置寻路。'); return; }
+  if(p!==playerPane||p.cur!==player.k){
+    pathInfo('小人在另一张面板里,请在小人所在的那张面板上点目标位置。');
+    return;
+  }
+  cancelWalk(); clearPath();
+  if(player.x===x&&player.y===y){ pathInfo('小人已经站在那里了。'); return; }
+  var path=findPathInMap(x,y);
+  if(!path){ pathInfo('从小人现在的位置走不到 ('+x+','+y+')。'); return; }
+  pathMap=player.k;
+  var latlngs=path.tiles.map(function(t){ return llFor(p,t[0],t[1]); });
+  pathLine=L.polyline(latlngs,{color:'#ffb020',weight:4,opacity:0.95,interactive:false}).addTo(p.map);
+  pathTarget=L.circleMarker(llFor(p,x,y),{radius:9,color:'#ffb020',weight:3,fill:false,interactive:false}).addTo(p.map);
+  pathInfo('找到路了,一共 '+path.steps.length+' 步,正在走……(按方向键可以停下)');
+  walkQueue=path.steps.slice();
+  walkTimer=setInterval(walkTick,130);
+}
+window.__pathClick=function(x,y){ if(playerPane) panePathClick(playerPane,x,y); };
 
 /* ---------- route finding (map to map) ----------
    routes.js (lazy-loaded) holds a graph whose nodes are walkable areas
