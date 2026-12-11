@@ -93,6 +93,17 @@ table.w td:last-child{text-align:right;color:#9aa4b2}
       </div>
       <div class="small" style="margin-top:6px">用法:放下小人后,用方向键或 WASD 一格一格走,双击地图任意一格可以把小人直接放到那一格。踩到传送门那一格会自动传送到目的地,走出地图边缘且那一边有相邻地图时会自动走过去。目的地地图已经在另一张面板里打开时,小人会直接出现在那张面板里;没有打开时,小人所在的面板会切到目的地地图。管墙打开时,有碰撞数据的地图小人撞墙会停住;还没有碰撞数据的地图小人还是可以穿墙。落到目的地那一格不会马上再次触发传送,要再走一格才会触发。走错了可以回退:小人每走满 5 步会自动记一个位置点,放到一张地图上或传送到达时也会记一个起始点,只保留最近去过的 3 张地图的记录。点“撤销一步”可以回到上一个记录点(可以跨地图),“恢复一步”再前进回来;快捷键 Ctrl+Z 撤销,Ctrl+Shift+Z 或 Ctrl+Y 恢复。撤销之后只要自己再走一步,恢复就失效了。<br>小人站在需要技能才能通过的格子上时,圆圈会换颜色:<b style="color:#2b7fff">蓝色</b>是冲浪的水面,<b style="color:#8a5cff">紫色</b>是可以潜水的深水,<b style="color:#19c8e3">青色</b>是瀑布,<b style="color:#ff9a1f">橙色</b>是要骑自行车(加速冲过去,或弹跳上去)才能通过的格子(泥坡、凹凸坡、会裂开的地板、自行车轨道)。这些格子小人都能直接走上去,就当他带着这些技能。潜水和攀瀑要按键:站在深水格子上按 E(或点上面的“用技能 (E)”按钮)会下潜到同一坐标的水下地图,在水下按 E 浮回水面;站在瀑布格子上、或紧挨瀑布上下两头的水面上按 E,会移动到瀑布的另一头。小人分上下层:桥面和桥下、台地和地面之间不能直接跨过去,要走楼梯、坡道或传送门;单向的坡只能顺着方向跳下去,爬不上去。</div>
     </div>
+    <h2>寻路(地图到地图)</h2>
+    <div id="routePanel">
+      <div class="small">选起点和终点,查小人能走通的路线:经过哪几张地图、在哪里进门或走出边缘。按小人带着全部技能算(冲浪、潜水、自行车都能用);剧情里的缆车、船这类交通查不出来。</div>
+      <div style="margin-top:4px">
+        <input id="routeFrom" list="mapNames" placeholder="起点地图,例如:橙华市" style="width:46%">
+        <input id="routeTo" list="mapNames" placeholder="终点地图,例如:流星瀑布" style="width:46%">
+        <datalist id="mapNames"></datalist>
+        <button onclick="findRouteUI()" style="margin-top:4px">查路线</button>
+      </div>
+      <div id="routeResult" style="margin-top:4px"></div>
+    </div>
     <div style="margin:8px 0">
       <button id="addPaneBtn" onclick="addPane()">再开一张地图(并排显示)</button>
       <div class="small" style="margin-top:2px">新面板打开的是当前面板的地图,之后点左侧地图列表就能给它换图。每张面板顶上有地图名和关闭按钮。</div>
@@ -1124,6 +1135,218 @@ document.addEventListener('keydown',function(e){
   e.preventDefault();
   movePlayer(dx,dy);
 });
+
+/* ---------- route finding (map to map) ----------
+   routes.js (lazy-loaded) holds a graph whose nodes are walkable areas
+   (strongly connected components) of each map and whose edges are warp
+   tiles, map-edge crossings, dive and surface points, computed offline
+   with the same movement rules as the player. Searching is plain BFS
+   over hops. When the player is placed on the start map, the first map
+   is flood-filled live from the player's tile so the route starts where
+   the player actually stands. */
+var routesLoading=false, routesAdj=null, routesCompsByMap=null;
+function loadRoutes(cb){
+  if(window.ROUTES){ cb(); return; }
+  if(routesLoading){ setTimeout(function(){ loadRoutes(cb); },100); return; }
+  routesLoading=true;
+  var sc=document.createElement('script');
+  sc.src='routes.js';
+  sc.onload=function(){ routesLoading=false; cb(); };
+  sc.onerror=function(){ routesLoading=false; cb(); };
+  document.head.appendChild(sc);
+}
+function routesIndex(){
+  if(routesAdj) return;
+  routesAdj={}; routesCompsByMap={};
+  ROUTES.nodes.forEach(function(k,i){ (routesCompsByMap[k]=routesCompsByMap[k]||[]).push(i); });
+  ROUTES.edges.forEach(function(e,i){ (routesAdj[e[0]]=routesAdj[e[0]]||[]).push(i); });
+}
+function parseMapInput(t){
+  t=(t||'').trim();
+  if(!t) return null;
+  if(MAPS[t]) return t;
+  var m=/\((\d+\.\d+)\)\s*$/.exec(t);
+  if(m&&MAPS[m[1]]) return m[1];
+  var hits=Object.keys(MAPS).filter(function(k){ return MAPS[k].a===t; });
+  if(hits.length) return hits[0];
+  hits=Object.keys(MAPS).filter(function(k){ return MAPS[k].a&&MAPS[k].a.indexOf(t)>=0; });
+  return hits.length?hits[0]:null;
+}
+function floodExits(k,sx,sy,se){
+  /* exits reachable from a tile, mirroring the offline graph rules */
+  var m=MAPS[k], seen={}, frontier=[[sx,sy,se]], exits=[], exitSeen={};
+  seen[sx+','+sy+','+se]=1;
+  function addExit(kind,dk,dx,dy,ex,ey){
+    var key=kind+'|'+dk+'|'+dx+','+dy;
+    if(exitSeen[key]) return;
+    exitSeen[key]=1;
+    exits.push({kind:kind,dk:dk,dx:dx,dy:dy,ex:ex,ey:ey});
+  }
+  var diveConn=null, surfConn=null;
+  (m.cn||[]).forEach(function(c){
+    if(c[0]==='潜水') diveConn=c;
+    if(c[0]==='浮出') surfConn=c;
+  });
+  if(surfConn&&MAPS[surfConn[2]]&&sx<MAPS[surfConn[2]].w&&sy<MAPS[surfConn[2]].h)
+    addExit(3,surfConn[2],sx,sy,sx,sy);
+  var DIRS=[[1,0,'E','右'],[-1,0,'W','左'],[0,1,'S','下'],[0,-1,'N','上']];
+  while(frontier.length){
+    var next=[];
+    for(var fi=0;fi<frontier.length;fi++){
+      var x=frontier[fi][0], y=frontier[fi][1], e=frontier[fi][2];
+      if(diveConn&&MAPS[diveConn[2]]&&terrainAt(k,'deep',x,y)
+         &&x<MAPS[diveConn[2]].w&&y<MAPS[diveConn[2]].h)
+        addExit(2,diveConn[2],x,y,x,y);
+      for(var di=0;di<4;di++){
+        var dx=DIRS[di][0], dy=DIRS[di][1], dn=DIRS[di][2], dirName=DIRS[di][3];
+        var nx=x+dx, ny=y+dy;
+        if(nx<0||ny<0||nx>=m.w||ny>=m.h){
+          (m.cn||[]).forEach(function(c){
+            if(c[0]!==dirName||!MAPS[c[2]]) return;
+            var Dm=MAPS[c[2]], lx, ly;
+            if(dirName==='上'||dirName==='下'){ lx=x-c[1]; ly=(dirName==='上')?Dm.h-1:0; }
+            else { ly=y-c[1]; lx=(dirName==='左')?Dm.w-1:0; }
+            if(lx>=0&&ly>=0&&lx<Dm.w&&ly<Dm.h&&!isBlocked(c[2],lx,ly))
+              addExit(1,c[2],lx,ly,x,y);
+          });
+          continue;
+        }
+        var ledge=ledgeAt(k,nx,ny);
+        if(ledge){
+          if(ledge!==dn) continue;
+          var lx2=x+2*dx, ly2=y+2*dy;
+          if(lx2<0||ly2<0||lx2>=m.w||ly2>=m.h||isBlocked(k,lx2,ly2)) continue;
+          var wp2=findWarp(k,lx2,ly2);
+          if(wp2){ if(MAPS[wp2[2]]&&wp2[3]!=null) addExit(0,wp2[2],wp2[3],wp2[4],lx2,ly2); continue; }
+          var le=elevAt(k,lx2,ly2); if(le==null||le===15) le=e;
+          var key2=lx2+','+ly2+','+le;
+          if(!seen[key2]){ seen[key2]=1; next.push([lx2,ly2,le]); }
+          continue;
+        }
+        if(isBlocked(k,nx,ny)) continue;
+        var wp=findWarp(k,nx,ny);
+        if(wp){
+          if(MAPS[wp[2]]&&wp[3]!=null) addExit(0,wp[2],wp[3],wp[4],nx,ny);
+          continue;
+        }
+        var eb=elevAt(k,nx,ny);
+        if(eb!=null&&eb!==0&&eb!==15&&e!==0&&e!==15&&eb!==e){
+          var needB=tileNeed(k,nx,ny), needA=tileNeed(k,x,y);
+          var exempt=(needB==='fall'||needB==='bike'||needA==='fall'||needA==='bike');
+          var surfStep=(needB==='surf'||needB==='deep'||needA==='surf'||needA==='deep');
+          if(!exempt&&(!surfStep||Math.abs(e-eb)>2)) continue;
+        }
+        var ne=(eb==null||eb===15)?e:eb;
+        var key=nx+','+ny+','+ne;
+        if(!seen[key]){ seen[key]=1; next.push([nx,ny,ne]); }
+      }
+    }
+    frontier=next;
+  }
+  return exits;
+}
+function findRoute(startId,endId){
+  /* returns list of hops {fromMap,toMap,kind,ex,ey,dx,dy} or null */
+  routesIndex();
+  var parent={}; /* comp -> {prev, hop} */
+  var queue=[];
+  function seed(comp,hop){
+    if(comp==null||parent[comp]) return;
+    parent[comp]={prev:-1,hop:hop};
+    queue.push(comp);
+  }
+  if(player&&player.k===startId){
+    floodExits(startId,player.x,player.y,player.e).forEach(function(ex){
+      var comp=ROUTES.entry[ex.dk+'|'+ex.dx+','+ex.dy];
+      seed(comp,{fromMap:startId,toMap:ex.dk,kind:ex.kind,ex:ex.ex,ey:ex.ey,dx:ex.dx,dy:ex.dy});
+    });
+  } else {
+    (routesCompsByMap[startId]||[]).forEach(function(c){ seed(c,null); });
+  }
+  var found=-1;
+  for(var qi=0;qi<queue.length;qi++){
+    var comp=queue[qi];
+    if(ROUTES.nodes[comp]===endId){ found=comp; break; }
+    var outs=routesAdj[comp]||[];
+    for(var oi=0;oi<outs.length;oi++){
+      var e=ROUTES.edges[outs[oi]];
+      if(parent[e[1]]) continue;
+      parent[e[1]]={prev:comp,hop:{fromMap:ROUTES.nodes[e[0]],toMap:ROUTES.nodes[e[1]],
+        kind:e[2],ex:e[3],ey:e[4],dx:e[5],dy:e[6]}};
+      queue.push(e[1]);
+    }
+  }
+  if(found<0) return null;
+  var hops=[], cur=found;
+  while(cur>=0&&parent[cur]){
+    if(parent[cur].hop) hops.unshift(parent[cur].hop);
+    cur=parent[cur].prev;
+  }
+  return hops.filter(function(h){ return h.fromMap!==h.toMap; });
+}
+window.__findRoute=function(a,b){
+  return new Promise(function(res){
+    loadRoutes(function(){ res(window.ROUTES?findRoute(a,b):null); });
+  });
+};
+function hopText(h){
+  var m=MAPS[h.fromMap];
+  if(h.kind===0) return '在 ('+h.ex+','+h.ey+') 进门';
+  if(h.kind===2) return '在 ('+h.ex+','+h.ey+') 潜水';
+  if(h.kind===3) return '在 ('+h.ex+','+h.ey+') 浮出水面';
+  var dir=h.ex===0?'西':h.ex===m.w-1?'东':h.ey===0?'北':'南';
+  return '从'+dir+'边 ('+h.ex+','+h.ey+') 走出地图';
+}
+window.findRouteUI=function(){
+  var fromEl=document.getElementById('routeFrom'), toEl=document.getElementById('routeTo');
+  var out=document.getElementById('routeResult');
+  if(!fromEl.value){
+    var defK=player?player.k:(activePane?activePane.cur:null);
+    if(defK&&MAPS[defK]) fromEl.value=MAPS[defK].a+' ('+defK+')';
+  }
+  var startId=parseMapInput(fromEl.value), endId=parseMapInput(toEl.value);
+  if(!startId||!endId){
+    out.innerHTML='<div class="small">起点或终点没认出来,请从下拉列表里选一张地图(也可以直接输入地图编号,例如 24.0)。</div>';
+    return;
+  }
+  if(startId===endId){
+    out.innerHTML='<div class="small">起点和终点是同一张地图,不用寻路。</div>';
+    return;
+  }
+  out.innerHTML='<div class="small">正在查路线……</div>';
+  loadRoutes(function(){
+    if(!window.ROUTES){
+      out.innerHTML='<div class="small">路线数据没加载出来,请刷新页面再试。</div>';
+      return;
+    }
+    var hops=findRoute(startId,endId);
+    if(!hops){
+      out.innerHTML='<div class="small">没找到能走通的路线。有些地方要靠剧情里的交通(比如缆车、船)才能到,或者入口还没开放,这种路线这里查不出来。</div>';
+      return;
+    }
+    var maps=[startId];
+    hops.forEach(function(h){ if(maps[maps.length-1]!==h.toMap) maps.push(h.toMap); });
+    var h='<div class="small">从 <b>'+esc(nameOf(startId))+'</b> 到 <b>'+esc(nameOf(endId))+'</b>,一共经过 '+maps.length+' 张地图:</div>';
+    hops.forEach(function(hop,i){
+      h+='<div class="ent">'+(i+1)+'. <a class="lk" onclick="go(\''+hop.fromMap+'\','+hop.ex+','+hop.ey+')">'+esc(nameOf(hop.fromMap))+'</a> '+hopText(hop)+' → <a class="lk" onclick="go(\''+hop.toMap+'\','+hop.dx+','+hop.dy+')">'+esc(nameOf(hop.toMap))+'</a></div>';
+    });
+    var last=hops[hops.length-1];
+    if(last) h+='<div class="small">到达 '+esc(nameOf(endId))+' 的 ('+last.dx+','+last.dy+')。</div>';
+    out.innerHTML=h;
+  });
+};
+(function(){
+  var dl=document.getElementById('mapNames');
+  if(dl){
+    var opts=Object.keys(MAPS).map(function(k){
+      return '<option value="'+esc(MAPS[k].a)+' ('+k+')">';
+    }).join('');
+    dl.innerHTML=opts;
+  }
+  var fromEl=document.getElementById('routeFrom');
+  if(fromEl&&activePane&&activePane.cur&&MAPS[activePane.cur])
+    fromEl.value=MAPS[activePane.cur].a+' ('+activePane.cur+')';
+})();
 
 /* ---------- start ---------- */
 var p0=createPane();
