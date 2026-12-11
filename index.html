@@ -77,6 +77,7 @@ table.w td:last-child{text-align:right;color:#9aa4b2}
         <button onclick="playerPlaceCenter()">放到当前地图中间</button>
         <button id="placeModeBtn" onclick="playerTogglePlace()">点地图放小人:关</button>
         <button onclick="playerRemove()">拿掉小人</button>
+        <button onclick="playerSkill()">用技能 (E)</button>
       </div>
       <div style="margin-top:4px">
         <button id="undoBtn" onclick="playerUndo()" disabled>撤销一步</button>
@@ -90,7 +91,7 @@ table.w td:last-child{text-align:right;color:#9aa4b2}
         <label style="cursor:pointer"><input type="checkbox" id="arrowChk" checked> 显示传送门箭头和连线(同地图内的门连线、通往已打开地图的橙色箭头)</label>
         <div class="small" style="margin-top:2px">传送门标记变成<b>灰色虚线边</b>,表示它通往的地图还没有在任何面板里打开;把那张地图打开后,标记会变回紫色,并画出橙色箭头。</div>
       </div>
-      <div class="small" style="margin-top:6px">用法:放下小人后,用方向键或 WASD 一格一格走,双击地图任意一格可以把小人直接放到那一格。踩到传送门那一格会自动传送到目的地,走出地图边缘且那一边有相邻地图时会自动走过去。目的地地图已经在另一张面板里打开时,小人会直接出现在那张面板里;没有打开时,小人所在的面板会切到目的地地图。管墙打开时,有碰撞数据的地图小人撞墙会停住;还没有碰撞数据的地图小人还是可以穿墙。落到目的地那一格不会马上再次触发传送,要再走一格才会触发。走错了可以回退:小人每走满 5 步会自动记一个位置点,放到一张地图上或传送到达时也会记一个起始点,只保留最近去过的 3 张地图的记录。点“撤销一步”可以回到上一个记录点(可以跨地图),“恢复一步”再前进回来;快捷键 Ctrl+Z 撤销,Ctrl+Shift+Z 或 Ctrl+Y 恢复。撤销之后只要自己再走一步,恢复就失效了。</div>
+      <div class="small" style="margin-top:6px">用法:放下小人后,用方向键或 WASD 一格一格走,双击地图任意一格可以把小人直接放到那一格。踩到传送门那一格会自动传送到目的地,走出地图边缘且那一边有相邻地图时会自动走过去。目的地地图已经在另一张面板里打开时,小人会直接出现在那张面板里;没有打开时,小人所在的面板会切到目的地地图。管墙打开时,有碰撞数据的地图小人撞墙会停住;还没有碰撞数据的地图小人还是可以穿墙。落到目的地那一格不会马上再次触发传送,要再走一格才会触发。走错了可以回退:小人每走满 5 步会自动记一个位置点,放到一张地图上或传送到达时也会记一个起始点,只保留最近去过的 3 张地图的记录。点“撤销一步”可以回到上一个记录点(可以跨地图),“恢复一步”再前进回来;快捷键 Ctrl+Z 撤销,Ctrl+Shift+Z 或 Ctrl+Y 恢复。撤销之后只要自己再走一步,恢复就失效了。<br>小人站在需要技能才能通过的格子上时,圆圈会换颜色:<b style="color:#2b7fff">蓝色</b>是冲浪的水面,<b style="color:#8a5cff">紫色</b>是可以潜水的深水,<b style="color:#19c8e3">青色</b>是瀑布,<b style="color:#ff9a1f">橙色</b>是要骑自行车(加速冲过去,或弹跳上去)才能通过的格子(泥坡、凹凸坡、会裂开的地板、自行车轨道)。这些格子小人都能直接走上去,就当他带着这些技能。潜水和攀瀑要按键:站在深水格子上按 E(或点上面的“用技能 (E)”按钮)会下潜到同一坐标的水下地图,在水下按 E 浮回水面;站在瀑布格子上、或紧挨瀑布上下两头的水面上按 E,会移动到瀑布的另一头。</div>
     </div>
     <div style="margin:8px 0">
       <button id="addPaneBtn" onclick="addPane()">再开一张地图(并排显示)</button>
@@ -111,6 +112,7 @@ table.w td:last-child{text-align:right;color:#9aa4b2}
 <script src="data.js"></script>
 <script src="held.js"></script>
 <script src="collision.js"></script>
+<script src="terrain.js"></script>
 <script>
 (function(){
 var CATS={
@@ -701,10 +703,26 @@ window.playerRemove=function(){
   histSeq=[]; histCurrent=null; histMapOrder=[]; stepCounter=0;
   drawPlayer(); updatePlayerPos();
 };
+function playerHint(){
+  if(!player) return '';
+  var k=player.k,x=player.x,y=player.y;
+  var dive=findConn(k,'潜水');
+  if(dive&&terrainAt(k,'deep',x,y)) return ' · 这里是深水,按 E 潜水到 '+nameOf(dive)+' 的同一位置';
+  var em=findConn(k,'浮出');
+  if(em) return ' · 现在在水下,按 E 浮出水面回到 '+nameOf(em);
+  var nd=tileNeed(k,x,y);
+  if(nd==='fall') return ' · 这是瀑布,按 E 移动到瀑布的另一头';
+  if(nd==='bike') return ' · 这一格要骑自行车才能通过(加速或弹跳)';
+  if(nd==='surf'||nd==='deep'){
+    if(fallDest(k,x,y)) return ' · 正在冲浪,瀑布就在旁边,按 E 攀瀑到另一头';
+    return nd==='deep'?' · 深水区,正在冲浪':' · 正在冲浪';
+  }
+  return '';
+}
 function updatePlayerPos(){
   var el=document.getElementById('playerPos');
   if(!el) return;
-  el.textContent=player?('小人在 '+nameOf(player.k)+' 的 ('+player.x+','+player.y+')'):'小人还没放下';
+  el.textContent=player?('小人在 '+nameOf(player.k)+' 的 ('+player.x+','+player.y+')'+playerHint()):'小人还没放下';
   updateCollisionStatus();
   updateHistoryUI();
 }
@@ -735,11 +753,14 @@ function arrivePlayer(dk,dx,dy){
   updatePlayerPos();
   history.replaceState(null,'','#'+dk+'@'+dx+','+dy);
 }
+var NEEDCOLORS={surf:'#2b7fff',deep:'#8a5cff',fall:'#19c8e3',bike:'#ff9a1f'};
 function drawPlayer(){
   if(playerMarker){ playerMarker.remove(); playerMarker=null; }
   if(!player||!playerPane||playerPane.cur!==player.k){ updatePlayerPos(); return; }
+  var nd=tileNeed(player.k,player.x,player.y);
+  var col=nd?NEEDCOLORS[nd]:'#ff2222';
   playerMarker=L.marker(llFor(playerPane,player.x,player.y),{interactive:false,zIndexOffset:1000,
-    icon:L.divIcon({className:'player-wrap',html:'<div class="player-dot"></div>',iconSize:[18,18],iconAnchor:[9,9]})}).addTo(playerPane.map);
+    icon:L.divIcon({className:'player-wrap',html:'<div class="player-dot" style="background:'+col+';box-shadow:0 0 0 2px '+col+',0 0 10px #000"></div>',iconSize:[18,18],iconAnchor:[9,9]})}).addTo(playerPane.map);
   updatePlayerPos();
 }
 function panePlace(p,e,isDbl){
@@ -750,6 +771,50 @@ function panePlace(p,e,isDbl){
   if(x<0||y<0||x>=m.w||y>=m.h) return;
   suppressWarp=p.cur+','+x+','+y;
   setPlayerAt(p,p.cur,x,y);
+}
+
+/* ---------- ability terrain (surf / waterfall / bike / diveable deep water) ----------
+   terrain.js holds per-map bitsets extracted from the ROM's metatile
+   behaviors: surf = water the player can surf on, fall = waterfall face,
+   bike = tiles that need a bicycle (muddy/bumpy slopes, cracked floors,
+   acro-bike rails), deep = diveable deep water (a subset of surf). Tiles in
+   any of these sets are passable even when their tile carries a collision
+   bit, and the player marker changes color on them. */
+var terrainCache={};
+function terrainBits(k,kind){
+  var ck=k+':'+kind;
+  if(ck in terrainCache) return terrainCache[ck];
+  var out=null;
+  try{
+    var t=(typeof TERRAIN!=='undefined'&&TERRAIN)?TERRAIN[k]:null;
+    if(t&&t[kind]){
+      var bin=atob(t[kind]), arr=new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+      out={w:t.w,h:t.h,bytes:arr};
+    }
+  }catch(e){ out=null; }
+  terrainCache[ck]=out;
+  return out;
+}
+function terrainAt(k,kind,x,y){
+  var t=terrainBits(k,kind); if(!t) return false;
+  if(x<0||y<0||x>=t.w||y>=t.h) return false;
+  var idx=y*t.w+x, byte=t.bytes[idx>>3];
+  if(byte==null) return false;
+  return ((byte>>(idx&7))&1)===1;
+}
+function tileNeed(k,x,y){
+  if(terrainAt(k,'fall',x,y)) return 'fall';
+  if(terrainAt(k,'bike',x,y)) return 'bike';
+  if(terrainAt(k,'deep',x,y)) return 'deep';
+  if(terrainAt(k,'surf',x,y)) return 'surf';
+  return null;
+}
+window.__tileNeed=function(k,x,y){ return tileNeed(k,x,y); };
+function findConn(k,dir){
+  var m=MAPS[k]; if(!m||!m.cn) return null;
+  for(var i=0;i<m.cn.length;i++){ if(m.cn[i][0]===dir) return m.cn[i][2]; }
+  return null;
 }
 
 /* ---------- wall collision ---------- */
@@ -774,6 +839,7 @@ function isBlocked(k,x,y){
   var c=collisionBits(k); if(!c) return false;
   if(x<0||y<0||x>=c.w||y>=c.h) return true;
   if(findWarp(k,x,y)) return false; /* doors / stairs / holes must stay steppable even if their tile is marked solid */
+  if(tileNeed(k,x,y)) return false; /* surf / waterfall / bike tiles are passable with the matching ability, collision bit or not */
   var idx=y*c.w+x, byte=c.bytes[idx>>3];
   if(byte==null) return false;
   return ((byte>>(idx&7))&1)===1;
@@ -800,6 +866,46 @@ function tryWarp(){
   arrivePlayer(dk,dx,dy);
   return true;
 }
+function fallDest(k,x,y){
+  /* If the player stands on a waterfall tile, or on the water tile right at
+     either end of a waterfall strip in this column, return the tile at the
+     other end of the strip; otherwise null. */
+  var nd=tileNeed(k,x,y);
+  if(nd!=='fall'&&nd!=='surf'&&nd!=='deep') return null;
+  var seed=null, probes=[y,y-1,y+1];
+  for(var i=0;i<probes.length;i++){ if(terrainAt(k,'fall',x,probes[i])){ seed=probes[i]; break; } }
+  if(seed==null) return null;
+  var top=seed, bot=seed;
+  while(terrainAt(k,'fall',x,top-1)) top--;
+  while(terrainAt(k,'fall',x,bot+1)) bot++;
+  var m=MAPS[k]; if(!m) return null;
+  var upOk=top-1>=0, downOk=bot+1<m.h;
+  if(y>=bot) return upOk?[x,top-1]:null;
+  if(y<=top) return downOk?[x,bot+1]:null;
+  /* standing in the middle of the strip: leave by the nearer end */
+  if(y-top<=bot-y) return upOk?[x,top-1]:(downOk?[x,bot+1]:null);
+  return downOk?[x,bot+1]:(upOk?[x,top-1]:null);
+}
+window.playerSkill=function(){
+  /* The E key: dive on deep water, surface underwater, or ride a waterfall
+     to its other end. Returns true when it moved the player. */
+  if(!player) return false;
+  var k=player.k, x=player.x, y=player.y;
+  var dive=findConn(k,'潜水');
+  if(dive&&terrainAt(k,'deep',x,y)&&MAPS[dive]&&x<MAPS[dive].w&&y<MAPS[dive].h){
+    arrivePlayer(dive,x,y);
+    return true;
+  }
+  var em=findConn(k,'浮出');
+  if(em&&MAPS[em]&&x<MAPS[em].w&&y<MAPS[em].h){
+    arrivePlayer(em,x,y);
+    return true;
+  }
+  var dest=fallDest(k,x,y);
+  if(dest){ arrivePlayer(k,dest[0],dest[1]); return true; }
+  return false;
+};
+window.__skill=window.playerSkill;
 function tryLeave(nx,ny){
   /* player wants to step out of bounds to (nx,ny). Return true if a connection took them over. */
   var m=MAPS[player.k]; if(!m||!m.cn) return false;
@@ -857,6 +963,7 @@ document.addEventListener('keydown',function(e){
   }
   if(!player) return;
   var k=e.key;
+  if(k==='e'||k==='E'){ e.preventDefault(); window.playerSkill(); return; }
   var dx=0,dy=0;
   if(k==='ArrowUp'||k==='w'||k==='W') dy=-1;
   else if(k==='ArrowDown'||k==='s'||k==='S') dy=1;
