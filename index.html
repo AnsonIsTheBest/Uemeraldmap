@@ -91,7 +91,7 @@ table.w td:last-child{text-align:right;color:#9aa4b2}
         <label style="cursor:pointer"><input type="checkbox" id="arrowChk" checked> 显示传送门箭头和连线(同地图内的门连线、通往已打开地图的橙色箭头)</label>
         <div class="small" style="margin-top:2px">传送门标记变成<b>灰色虚线边</b>,表示它通往的地图还没有在任何面板里打开;把那张地图打开后,标记会变回紫色,并画出橙色箭头。</div>
       </div>
-      <div class="small" style="margin-top:6px">用法:放下小人后,用方向键或 WASD 一格一格走,双击地图任意一格可以把小人直接放到那一格。踩到传送门那一格会自动传送到目的地,走出地图边缘且那一边有相邻地图时会自动走过去。目的地地图已经在另一张面板里打开时,小人会直接出现在那张面板里;没有打开时,小人所在的面板会切到目的地地图。管墙打开时,有碰撞数据的地图小人撞墙会停住;还没有碰撞数据的地图小人还是可以穿墙。落到目的地那一格不会马上再次触发传送,要再走一格才会触发。走错了可以回退:小人每走满 5 步会自动记一个位置点,放到一张地图上或传送到达时也会记一个起始点,只保留最近去过的 3 张地图的记录。点“撤销一步”可以回到上一个记录点(可以跨地图),“恢复一步”再前进回来;快捷键 Ctrl+Z 撤销,Ctrl+Shift+Z 或 Ctrl+Y 恢复。撤销之后只要自己再走一步,恢复就失效了。<br>小人站在需要技能才能通过的格子上时,圆圈会换颜色:<b style="color:#2b7fff">蓝色</b>是冲浪的水面,<b style="color:#8a5cff">紫色</b>是可以潜水的深水,<b style="color:#19c8e3">青色</b>是瀑布,<b style="color:#ff9a1f">橙色</b>是要骑自行车(加速冲过去,或弹跳上去)才能通过的格子(泥坡、凹凸坡、会裂开的地板、自行车轨道)。这些格子小人都能直接走上去,就当他带着这些技能。潜水和攀瀑要按键:站在深水格子上按 E(或点上面的“用技能 (E)”按钮)会下潜到同一坐标的水下地图,在水下按 E 浮回水面;站在瀑布格子上、或紧挨瀑布上下两头的水面上按 E,会移动到瀑布的另一头。</div>
+      <div class="small" style="margin-top:6px">用法:放下小人后,用方向键或 WASD 一格一格走,双击地图任意一格可以把小人直接放到那一格。踩到传送门那一格会自动传送到目的地,走出地图边缘且那一边有相邻地图时会自动走过去。目的地地图已经在另一张面板里打开时,小人会直接出现在那张面板里;没有打开时,小人所在的面板会切到目的地地图。管墙打开时,有碰撞数据的地图小人撞墙会停住;还没有碰撞数据的地图小人还是可以穿墙。落到目的地那一格不会马上再次触发传送,要再走一格才会触发。走错了可以回退:小人每走满 5 步会自动记一个位置点,放到一张地图上或传送到达时也会记一个起始点,只保留最近去过的 3 张地图的记录。点“撤销一步”可以回到上一个记录点(可以跨地图),“恢复一步”再前进回来;快捷键 Ctrl+Z 撤销,Ctrl+Shift+Z 或 Ctrl+Y 恢复。撤销之后只要自己再走一步,恢复就失效了。<br>小人站在需要技能才能通过的格子上时,圆圈会换颜色:<b style="color:#2b7fff">蓝色</b>是冲浪的水面,<b style="color:#8a5cff">紫色</b>是可以潜水的深水,<b style="color:#19c8e3">青色</b>是瀑布,<b style="color:#ff9a1f">橙色</b>是要骑自行车(加速冲过去,或弹跳上去)才能通过的格子(泥坡、凹凸坡、会裂开的地板、自行车轨道)。这些格子小人都能直接走上去,就当他带着这些技能。潜水和攀瀑要按键:站在深水格子上按 E(或点上面的“用技能 (E)”按钮)会下潜到同一坐标的水下地图,在水下按 E 浮回水面;站在瀑布格子上、或紧挨瀑布上下两头的水面上按 E,会移动到瀑布的另一头。小人分上下层:桥面和桥下、台地和地面之间不能直接跨过去,要走楼梯、坡道或传送门;单向的坡只能顺着方向跳下去,爬不上去。</div>
     </div>
     <div style="margin:8px 0">
       <button id="addPaneBtn" onclick="addPane()">再开一张地图(并排显示)</button>
@@ -113,6 +113,7 @@ table.w td:last-child{text-align:right;color:#9aa4b2}
 <script src="held.js"></script>
 <script src="collision.js"></script>
 <script src="terrain.js"></script>
+<script src="elev.js"></script>
 <script>
 (function(){
 var CATS={
@@ -604,7 +605,7 @@ function histTouchMap(k){
 function histRecord(k,x,y){
   /* starting checkpoint: the player was placed on, or arrived on, map k */
   histTruncateRedo();
-  var cp={k:k,x:x,y:y};
+  var cp={k:k,x:x,y:y,e:player?player.e:inferElev(k,x,y)};
   histSeq.push(cp);
   histCurrent=cp;
   histTouchMap(k);
@@ -615,7 +616,7 @@ function histOnStep(){
   histTruncateRedo();
   stepCounter++;
   if(stepCounter>=5){
-    var cp={k:player.k,x:player.x,y:player.y};
+    var cp={k:player.k,x:player.x,y:player.y,e:player.e};
     histSeq.push(cp);
     histCurrent=cp;
     histTouchMap(player.k);
@@ -626,7 +627,7 @@ function jumpToCheckpoint(cp){
   /* undo/redo travel: same pane routing as a warp arrival, but records nothing */
   suppressWarp=cp.k+','+cp.x+','+cp.y;
   var target=(playerPane&&playerPane.cur===cp.k)?playerPane:paneShowing(cp.k);
-  player={k:cp.k,x:cp.x,y:cp.y};
+  player={k:cp.k,x:cp.x,y:cp.y,e:(cp.e!=null?cp.e:inferElev(cp.k,cp.x,cp.y))};
   if(target) playerPane=target;
   if(playerPane.cur!==cp.k) show(playerPane,cp.k);
   drawPlayer();
@@ -717,6 +718,9 @@ function playerHint(){
     if(fallDest(k,x,y)) return ' · 正在冲浪,瀑布就在旁边,按 E 攀瀑到另一头';
     return nd==='deep'?' · 深水区,正在冲浪':' · 正在冲浪';
   }
+  var te=elevAt(k,x,y);
+  if(te===15) return player.e>=4?' · 在桥面上':' · 在桥下';
+  if(player.e>=4) return ' · 在上层';
   return '';
 }
 function updatePlayerPos(){
@@ -727,7 +731,7 @@ function updatePlayerPos(){
   updateHistoryUI();
 }
 function setPlayerAt(host,k,x,y){
-  player={k:k,x:x,y:y};
+  player={k:k,x:x,y:y,e:inferElev(k,x,y)};
   playerPane=host;
   if(host.cur!==k) show(host,k);
   histRecord(k,x,y);
@@ -743,7 +747,7 @@ function arrivePlayer(dk,dx,dy){
      otherwise the player's own pane switches to the destination map. */
   suppressWarp=dk+','+dx+','+dy;
   var target=paneShowing(dk);
-  player={k:dk,x:dx,y:dy};
+  player={k:dk,x:dx,y:dy,e:inferElev(dk,dx,dy)};
   if(target) playerPane=target;
   if(playerPane.cur!==dk) show(playerPane,dk);
   histRecord(dk,dx,dy);
@@ -811,6 +815,61 @@ function tileNeed(k,x,y){
   return null;
 }
 window.__tileNeed=function(k,x,y){ return tileNeed(k,x,y); };
+/* ---------- elevation layers & one-way ledges ----------
+   elev.js holds each tile's elevation (0 = transition such as stairs,
+   15 = multi-level bridge tile, anything else is a concrete layer) and
+   the one-way ledge tiles with their jump direction. The player carries
+   a current layer (player.e): stepping between two different concrete
+   layers is blocked, transition tiles reset the layer, multi-level
+   tiles keep it, so a bridge can be crossed on top and surfed under
+   without the two mixing. Ledges can only be jumped in their direction,
+   landing two tiles away. */
+var elevCache={}, ledgeCache={};
+function elevBits(k){
+  if(k in elevCache) return elevCache[k];
+  var out=null;
+  try{
+    var c=(typeof ELEV!=='undefined'&&ELEV)?ELEV[k]:null;
+    if(c&&c.data){
+      var bin=atob(c.data), arr=new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+      out={w:c.w,h:c.h,bytes:arr};
+    }
+  }catch(e){ out=null; }
+  elevCache[k]=out;
+  return out;
+}
+function elevAt(k,x,y){
+  var t=elevBits(k); if(!t) return null;
+  if(x<0||y<0||x>=t.w||y>=t.h) return null;
+  var idx=y*t.w+x, byte=t.bytes[idx>>1];
+  if(byte==null) return null;
+  return (idx&1)?(byte>>4):(byte&15);
+}
+function ledgeAt(k,x,y){
+  if(!(k in ledgeCache)){
+    var m={};
+    try{
+      var L=(typeof LEDGE!=='undefined'&&LEDGE)?LEDGE[k]:null;
+      if(L) L.forEach(function(e){ m[e[0]+','+e[1]]=e[2]; });
+    }catch(err){}
+    ledgeCache[k]=m;
+  }
+  return ledgeCache[k][x+','+y]||null;
+}
+function inferElev(k,x,y){
+  var t=elevAt(k,x,y);
+  if(t==null) return 1;
+  if(t!==15) return t;
+  var best=null;
+  [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){
+    var n=elevAt(k,x+d[0],y+d[1]);
+    if(n!=null&&n!==0&&n!==15&&(best==null||n>best)) best=n;
+  });
+  return best==null?1:best;
+}
+window.__elevAt=elevAt;
+window.__ledgeAt=ledgeAt;
 function findConn(k,dir){
   var m=MAPS[k]; if(!m||!m.cn) return null;
   for(var i=0;i<m.cn.length;i++){ if(m.cn[i][0]===dir) return m.cn[i][2]; }
@@ -937,12 +996,52 @@ function movePlayer(dx,dy){
     return;
   }
   var wallOn=!document.getElementById('wallChk')||document.getElementById('wallChk').checked;
-  if(wallOn&&isBlocked(player.k,nx,ny)){
+  function blockedMsg(msg){
     var el2=document.getElementById('playerPos');
-    if(el2) el2.textContent='小人在 '+nameOf(player.k)+' 的 ('+player.x+','+player.y+') · 前面过不去,停住了';
-    return;
+    if(el2) el2.textContent='小人在 '+nameOf(player.k)+' 的 ('+player.x+','+player.y+') · '+msg;
+  }
+  function finishMove(tx,ty){
+    histOnStep();
+    drawPlayer();
+    if(followOn()) playerPane.map.panTo(llFor(playerPane,tx,ty),{animate:false});
+    history.replaceState(null,'','#'+player.k+'@'+tx+','+ty);
+    tryWarp();
+  }
+  if(wallOn){
+    var ledge=ledgeAt(player.k,nx,ny);
+    if(ledge){
+      var dirName=dx>0?'E':dx<0?'W':dy>0?'S':'N';
+      if(ledge!==dirName){
+        blockedMsg('前面是单向的坡,只能往'+({E:'东',W:'西',N:'北',S:'南'})[ledge]+'跳下去,爬不上去');
+        return;
+      }
+      var lx=player.x+2*dx, ly=player.y+2*dy;
+      if(lx<0||ly<0||lx>=m.w||ly>=m.h||isBlocked(player.k,lx,ly)){
+        blockedMsg('前面过不去,停住了');
+        return;
+      }
+      player.x=lx; player.y=ly;
+      var le=elevAt(player.k,lx,ly);
+      if(le!=null&&le!==15) player.e=le;
+      finishMove(lx,ly);
+      return;
+    }
+    if(isBlocked(player.k,nx,ny)){ blockedMsg('前面过不去,停住了'); return; }
+    var eb=elevAt(player.k,nx,ny);
+    if(eb!=null&&player.e!=null&&eb!==0&&eb!==15&&player.e!==0&&player.e!==15&&eb!==player.e
+       &&!findWarp(player.k,nx,ny)){
+      var needB=tileNeed(player.k,nx,ny), needA=tileNeed(player.k,player.x,player.y);
+      var exempt=(needB==='fall'||needB==='bike'||needA==='fall'||needA==='bike');
+      var surfStep=(needB==='surf'||needB==='deep'||needA==='surf'||needA==='deep');
+      if(!exempt&&(!surfStep||Math.abs(player.e-eb)>2)){
+        blockedMsg('前面和脚下不在同一层,过不去,停住了');
+        return;
+      }
+    }
   }
   player.x=nx; player.y=ny;
+  var ne=elevAt(player.k,nx,ny);
+  if(ne!=null&&ne!==15&&!ledgeAt(player.k,nx,ny)) player.e=ne;
   histOnStep();
   drawPlayer();
   if(followOn()) playerPane.map.panTo(llFor(playerPane,nx,ny),{animate:false});
