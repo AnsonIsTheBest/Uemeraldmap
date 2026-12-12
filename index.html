@@ -97,7 +97,7 @@ table.w td:last-child{text-align:right;color:#9aa4b2}
     </div>
     <h2>寻路(地图到地图)</h2>
     <div id="routePanel">
-      <div class="small">选起点和终点,查小人能走通的路线:经过哪几张地图、在哪里进门或走出边缘。按小人带着全部技能算(冲浪、潜水、自行车都能用);剧情里的缆车、船这类交通查不出来。</div>
+      <div class="small">选起点和终点,查小人能走通的路线:经过哪几张地图、在哪里进门或走出边缘。按小人带着全部技能算(冲浪、潜水、自行车都能用);剧情里的缆车、船这类交通查不出来。查到路线后,如果小人正站在起点地图上,可以点按钮让小人按这条路线自己一路走过去,中间进门、走出边缘、潜水和浮出都会自己处理,按方向键可以停下。</div>
       <div style="margin-top:4px">
         <input id="routeFrom" list="mapNames" placeholder="起点地图,例如:橙华市" style="width:46%">
         <input id="routeTo" list="mapNames" placeholder="终点地图,例如:流星瀑布" style="width:46%">
@@ -770,8 +770,10 @@ function setPlayerAt(host,k,x,y){
 function arrivePlayer(dk,dx,dy){
   /* warp / edge arrival: if the destination map is already open in another
      pane, the player appears in that pane and it becomes the active pane;
-     otherwise the player's own pane switches to the destination map. */
-  cancelWalk(); clearPath();
+     otherwise the player's own pane switches to the destination map.
+     Only the step timer stops here: a whole-route auto-walk must survive
+     arriving on the next map, walkTick decides whether to continue it. */
+  stopWalkTimer(); clearPath();
   suppressWarp=dk+','+dx+','+dy;
   var target=paneShowing(dk);
   player={k:dk,x:dx,y:dy,e:inferElev(dk,dx,dy)};
@@ -1164,6 +1166,9 @@ document.addEventListener('keydown',function(e){
    within-map path. */
 var pathLine=null, pathTarget=null, pathMap=null;
 var walkTimer=null, walkQueue=null;
+/* routeWalk: {hops, idx, endId} while the player is auto-walking a whole
+   map-to-map route leg by leg; null otherwise. */
+var routeWalk=null, lastRoute=null;
 function pathInfo(msg){
   var el=document.getElementById('pathInfo');
   if(el) el.textContent=msg;
@@ -1173,9 +1178,15 @@ function clearPath(){
   if(pathTarget){ pathTarget.remove(); pathTarget=null; }
   pathMap=null;
 }
-function cancelWalk(){
+function stopWalkTimer(){
   if(walkTimer){ clearInterval(walkTimer); walkTimer=null; }
   walkQueue=null;
+}
+/* Cancelling from the outside (arrow keys, placing the player, removing
+   the player) also abandons any whole-route auto-walk in progress. */
+function cancelWalk(){
+  stopWalkTimer();
+  routeWalk=null;
 }
 function stepSim(k,x,y,e,dx,dy,wallOn){
   var m=MAPS[k], tiles=[[x,y]];
@@ -1269,23 +1280,49 @@ function findPathInMap(tx,ty){
 window.__pathTo=function(x,y){ return findPathInMap(x,y); };
 window.__walkActive=function(){ return !!walkTimer; };
 function walkTick(){
-  if(!walkQueue||!walkQueue.length){ cancelWalk(); return; }
+  if(!walkQueue||!walkQueue.length){ stopWalkTimer(); return; }
   var s=walkQueue.shift();
   var beforeK=player?player.k:null;
-  movePlayer(s.dx,s.dy);
+  if(s.skill) window.playerSkill();
+  else if(s.warp){ suppressWarp=null; tryWarp(); }
+  else movePlayer(s.dx,s.dy);
   if(!player){ cancelWalk(); return; }
   if(player.k!==beforeK){
+    var hop=routeWalk?routeWalk.hops[routeWalk.idx]:null;
+    if(hop&&player.k===hop.toMap){
+      routeWalk.idx++;
+      stopWalkTimer();
+      if(routeWalk.idx>=routeWalk.hops.length){
+        var endId=routeWalk.endId;
+        routeWalk=null;
+        clearPath();
+        routeStatus('走完了,小人已经到 '+nameOf(endId)+' 的 ('+player.x+','+player.y+')。');
+        pathInfo('到了 '+nameOf(player.k)+' 的 ('+player.x+','+player.y+')。');
+      }else{
+        startRouteHop();
+      }
+      return;
+    }
     cancelWalk(); clearPath();
     pathInfo('到了,已经传送到 '+nameOf(player.k)+'。');
     return;
   }
   if(player.x!==s.ex||player.y!==s.ey){
+    var wasRoute=!!routeWalk;
     cancelWalk();
+    if(wasRoute) routeStatus('走不动了,停在 '+nameOf(player.k)+' 的 ('+player.x+','+player.y+'),整条路线没有走完。');
     pathInfo('走不动了,停在 ('+player.x+','+player.y+')。');
     return;
   }
-  if(!walkQueue.length){
-    cancelWalk();
+  if(!walkQueue||!walkQueue.length){
+    var wasRoute2=!!routeWalk;
+    stopWalkTimer();
+    if(wasRoute2){
+      /* A route leg should end by changing maps; reaching the exit tile
+         without changing maps means the exit did not trigger. */
+      routeWalk=null;
+      routeStatus('走到出口了,但没有进入下一张地图,停在 '+nameOf(player.k)+' 的 ('+player.x+','+player.y+')。');
+    }
     pathInfo('到了 ('+player.x+','+player.y+')。');
   }
 }
@@ -1462,6 +1499,80 @@ window.__findRoute=function(a,b){
     loadRoutes(function(){ res(window.ROUTES?findRoute(a,b):null); });
   });
 };
+function routeStatus(msg){
+  var el=document.getElementById('routeWalkStatus');
+  if(el) el.textContent=msg;
+  pathInfo(msg);
+}
+function startRouteHop(){
+  /* Walk one leg of routeWalk.hops: within-map BFS to the leg's exit
+     tile, then the action that crosses into the next map (stepping on
+     the warp tile is part of the path itself; edge crossings need one
+     more step outward; dive/surface need the E skill). */
+  if(!routeWalk||!player) return;
+  var hop=routeWalk.hops[routeWalk.idx];
+  if(!hop){ routeWalk=null; return; }
+  if(player.k!==hop.fromMap){
+    routeWalk=null;
+    routeStatus('小人不在 '+nameOf(hop.fromMap)+' 上了,整条路线停在这里。');
+    return;
+  }
+  var path=findPathInMap(hop.ex,hop.ey);
+  if(!path){
+    routeWalk=null;
+    routeStatus('在 '+nameOf(hop.fromMap)+' 里从小人现在的位置走不到出口 ('+hop.ex+','+hop.ey+'),整条路线停在这里。');
+    return;
+  }
+  var queue=path.steps.slice();
+  if(hop.kind===1){
+    var Dm=MAPS[hop.toMap], fm=MAPS[hop.fromMap], ldx=0, ldy=0;
+    if(hop.ex===fm.w-1&&hop.dx===0) ldx=1;
+    else if(hop.ex===0&&hop.dx===Dm.w-1) ldx=-1;
+    else if(hop.ey===fm.h-1&&hop.dy===0) ldy=1;
+    else if(hop.ey===0&&hop.dy===Dm.h-1) ldy=-1;
+    else if(hop.dx===0) ldx=1;
+    else if(hop.dx===Dm.w-1) ldx=-1;
+    else if(hop.dy===0) ldy=1;
+    else ldy=-1;
+    queue.push({dx:ldx,dy:ldy,ex:hop.dx,ey:hop.dy});
+  }else if(hop.kind===2||hop.kind===3){
+    queue.push({skill:true,ex:hop.dx,ey:hop.dy});
+  }else if(!queue.length){
+    /* already standing on the warp tile (e.g. just arrived through it
+       and the route goes straight back): trigger it directly */
+    queue.push({warp:true,ex:hop.dx,ey:hop.dy});
+  }
+  clearPath();
+  if(playerPane&&playerPane.cur===player.k&&path.tiles.length>1){
+    pathMap=player.k;
+    var latlngs=path.tiles.map(function(t){ return llFor(playerPane,t[0],t[1]); });
+    pathLine=L.polyline(latlngs,{color:'#ffb020',weight:4,opacity:0.95,interactive:false}).addTo(playerPane.map);
+  }
+  routeStatus('正在按路线走,第 '+(routeWalk.idx+1)+' 段,一共 '+routeWalk.hops.length+' 段:'
+    +nameOf(hop.fromMap)+' → '+nameOf(hop.toMap)+'(按方向键可以停下)');
+  walkQueue=queue;
+  walkTimer=setInterval(walkTick,130);
+}
+window.walkRouteUI=function(){
+  if(!lastRoute) return;
+  if(!player||player.k!==lastRoute.startId){
+    routeStatus('小人不在起点地图 '+nameOf(lastRoute.startId)+' 上,先把小人放到那张地图上,再点这个按钮。');
+    return;
+  }
+  loadRoutes(function(){
+    if(!window.ROUTES){ routeStatus('路线数据没加载出来,请刷新页面再试。'); return; }
+    /* recompute from where the player actually stands right now */
+    var hops=findRoute(lastRoute.startId,lastRoute.endId);
+    if(!hops||!hops.length){
+      routeStatus('从小人现在的位置查不到去 '+nameOf(lastRoute.endId)+' 的路线。');
+      return;
+    }
+    cancelWalk(); clearPath();
+    routeWalk={hops:hops,idx:0,endId:lastRoute.endId};
+    startRouteHop();
+  });
+};
+window.__routeWalkActive=function(){ return !!routeWalk; };
 function hopText(h){
   var m=MAPS[h.fromMap];
   if(h.kind===0) return '在 ('+h.ex+','+h.ey+') 进门';
@@ -1494,6 +1605,7 @@ window.findRouteUI=function(){
     }
     var hops=findRoute(startId,endId);
     if(!hops){
+      lastRoute=null;
       out.innerHTML='<div class="small">没找到能走通的路线。有些地方要靠剧情里的交通(比如缆车、船)才能到,或者入口还没开放,这种路线这里查不出来。</div>';
       return;
     }
@@ -1505,6 +1617,13 @@ window.findRouteUI=function(){
     });
     var last=hops[hops.length-1];
     if(last) h+='<div class="small">到达 '+esc(nameOf(endId))+' 的 ('+last.dx+','+last.dy+')。</div>';
+    lastRoute={startId:startId,endId:endId};
+    if(player&&player.k===startId){
+      h+='<div style="margin-top:4px"><button onclick="walkRouteUI()">让小人按这条路线自己走过去</button></div>';
+    }else{
+      h+='<div class="small" style="margin-top:4px">把小人放到起点地图 '+esc(nameOf(startId))+' 上,再查一次路线,就可以让小人按路线自己走过去。</div>';
+    }
+    h+='<div id="routeWalkStatus" class="small" style="margin-top:4px"></div>';
     out.innerHTML=h;
   });
 };
